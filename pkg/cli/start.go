@@ -76,12 +76,33 @@ func runStart(c *cli.Context, federationLogin *federation.LoginHandler) error {
 		envFiles = []string{envPath}
 	}
 	if c.Bool("auto-setup") {
+		_, statErr := os.Stat(envPath)
+		creating := os.IsNotExist(statErr)
 		algFlag := ""
 		if c.IsSet("signing-algorithm") {
 			algFlag = c.String("signing-algorithm")
 		}
 		if err := autoGenerateConfig(envPath, c.String("url"), c.Bool("dev"), algFlag); err != nil {
 			return err
+		}
+		// Installation invariant: a new auto-setup flag wins over inherited env.
+		// Existing installations keep their immutable bootstrap identity.
+		if creating && c.IsSet("signing-algorithm") {
+			alg, err := normalizeSigningAlgorithm(algFlag)
+			if err != nil {
+				return err
+			}
+			previous, present := os.LookupEnv("AUTENTICO_JWT_SIGNING_ALG")
+			if err := os.Setenv("AUTENTICO_JWT_SIGNING_ALG", alg); err != nil {
+				return err
+			}
+			defer func() {
+				if present {
+					_ = os.Setenv("AUTENTICO_JWT_SIGNING_ALG", previous)
+				} else {
+					_ = os.Unsetenv("AUTENTICO_JWT_SIGNING_ALG")
+				}
+			}()
 		}
 	}
 

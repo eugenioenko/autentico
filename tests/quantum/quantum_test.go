@@ -131,6 +131,10 @@ func TestInitAlgorithms(t *testing.T) {
 }
 func start(t *testing.T, dir string, args ...string) string {
 	t.Helper()
+	return startWithEnv(t, dir, nil, args...)
+}
+func startWithEnv(t *testing.T, dir string, extraEnv []string, args ...string) string {
+	t.Helper()
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
 	require.NoError(t, err)
 	port := listener.Addr().(*net.TCPAddr).Port
@@ -140,6 +144,7 @@ func start(t *testing.T, dir string, args ...string) string {
 	cmd := exec.CommandContext(ctx, binary, append([]string{"start"}, args...)...)
 	cmd.Dir = dir
 	cmd.Env = append(cliEnv(), fmt.Sprintf("AUTENTICO_LISTEN_PORT=%d", port), "AUTENTICO_APP_URL="+base)
+	cmd.Env = append(cmd.Env, extraEnv...)
 	logFile, err := os.Create(filepath.Join(dir, "server.log"))
 	require.NoError(t, err)
 	cmd.Stdout = logFile
@@ -158,15 +163,31 @@ func start(t *testing.T, dir string, args ...string) string {
 	return base
 }
 func TestAutoSetupQuantum(t *testing.T) {
-	dir := t.TempDir()
-	base := start(t, dir, "--auto-setup", "--dev", "--signing-algorithm", "ml-dsa-65")
-	require.Equal(t, "ML-DSA-65", envValue(readEnv(t, dir), "AUTENTICO_JWT_SIGNING_ALG"))
-	r, err := http.Get(base + "/.well-known/openid-configuration")
-	require.NoError(t, err)
-	defer func() { _ = r.Body.Close() }()
-	var discovery map[string]any
-	require.NoError(t, json.NewDecoder(r.Body).Decode(&discovery))
-	require.Equal(t, []any{"ML-DSA-65"}, discovery["id_token_signing_alg_values_supported"])
+	for _, tc := range []struct{ name, env, flag string }{
+		{"flag", "", "ml-dsa-65"},
+		{"environment", "ML-DSA-65", ""},
+		{"flag beats environment", "RS256", "ML-DSA-65"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			args := []string{"--auto-setup", "--dev"}
+			if tc.flag != "" {
+				args = append(args, "--signing-algorithm", tc.flag)
+			}
+			var env []string
+			if tc.env != "" {
+				env = append(env, "AUTENTICO_JWT_SIGNING_ALG="+tc.env)
+			}
+			base := startWithEnv(t, dir, env, args...)
+			require.Equal(t, "ML-DSA-65", envValue(readEnv(t, dir), "AUTENTICO_JWT_SIGNING_ALG"))
+			r, err := http.Get(base + "/.well-known/openid-configuration")
+			require.NoError(t, err)
+			defer func() { _ = r.Body.Close() }()
+			var discovery map[string]any
+			require.NoError(t, json.NewDecoder(r.Body).Decode(&discovery))
+			require.Equal(t, []any{"ML-DSA-65"}, discovery["id_token_signing_alg_values_supported"])
+		})
+	}
 }
 
 type tokens struct {
@@ -314,6 +335,25 @@ func TestQuantumInstallationFlow(t *testing.T) {
 		require.Equal(t, 401, status)
 	}
 	hint := pair.ID
+	// RP-Initiated Logout §2: an expired, correctly signed ID-token hint is accepted.
+	idParts := strings.Split(hint, ".")
+	idClaimsBytes, err := base64.RawURLEncoding.DecodeString(idParts[1])
+	require.NoError(t, err)
+	var idClaims map[string]any
+	require.NoError(t, json.Unmarshal(idClaimsBytes, &idClaims))
+	idClaims["exp"] = 1
+	idClaimsBytes, err = json.Marshal(idClaims)
+	require.NoError(t, err)
+	expiredInput := idParts[0] + "." + base64.RawURLEncoding.EncodeToString(idClaimsBytes)
+	privatePEM, err := base64.StdEncoding.DecodeString(envValue(readEnv(t, dir), "AUTENTICO_PRIVATE_KEY"))
+	require.NoError(t, err)
+	block, _ := pem.Decode(privatePEM)
+	require.NotNil(t, block)
+	require.Len(t, block.Bytes, 32)
+	_, installedKey := mldsa65.NewKeyFromSeed((*[32]byte)(block.Bytes))
+	expiredSig := make([]byte, mldsa65.SignatureSize)
+	require.NoError(t, mldsa65.SignTo(installedKey, []byte(expiredInput), nil, true, expiredSig))
+	hint = expiredInput + "." + base64.RawURLEncoding.EncodeToString(expiredSig)
 	status, _, body = request("POST", "/oauth2/token", url.Values{"grant_type": {"refresh_token"}, "refresh_token": {pair.Refresh}}.Encode(), "", "quantum-secret")
 	require.Equal(t, 200, status, string(body))
 	require.NoError(t, json.Unmarshal(body, &pair))
@@ -322,4 +362,35 @@ func TestQuantumInstallationFlow(t *testing.T) {
 	status, headers, body = request("GET", "/oauth2/logout?"+url.Values{"id_token_hint": {hint}, "post_logout_redirect_uri": {"http://localhost:3000/logout"}, "state": {"logout-state"}}.Encode(), "", "", "")
 	require.Equal(t, 302, status, string(body))
 	require.Equal(t, "http://localhost:3000/logout?state=logout-state", headers.Get("Location"))
+}
+
+func TestDefaultServerRejectsMLDSA(t *testing.T) {
+	dir := t.TempDir()
+	out, err := run(t, dir, "init", "--dev")
+	require.NoError(t, err, out)
+	base := start(t, dir)
+	for _, path := range []string{"/.well-known/openid-configuration", "/oauth2/.well-known/jwks.json"} {
+		resp, err := http.Get(base + path)
+		require.NoError(t, err)
+		body, err := io.ReadAll(resp.Body)
+		require.NoError(t, err)
+		_ = resp.Body.Close()
+		require.Equal(t, 200, resp.StatusCode)
+		require.Contains(t, string(body), "RS256")
+		require.NotContains(t, string(body), "ML-DSA-65")
+	}
+	seed := [32]byte{}
+	_, sk := mldsa65.NewKeyFromSeed(&seed)
+	header := base64.RawURLEncoding.EncodeToString([]byte(`{"alg":"ML-DSA-65","typ":"JWT"}`))
+	claims := base64.RawURLEncoding.EncodeToString([]byte(fmt.Sprintf(`{"sub":"admin","exp":%d}`, time.Now().Add(time.Hour).Unix())))
+	input := header + "." + claims
+	sig := make([]byte, mldsa65.SignatureSize)
+	require.NoError(t, mldsa65.SignTo(sk, []byte(input), nil, true, sig))
+	req, err := http.NewRequest("GET", base+"/oauth2/userinfo", nil)
+	require.NoError(t, err)
+	req.Header.Set("Authorization", "Bearer "+input+"."+base64.RawURLEncoding.EncodeToString(sig))
+	resp, err := http.DefaultClient.Do(req)
+	require.NoError(t, err)
+	_ = resp.Body.Close()
+	require.Equal(t, 401, resp.StatusCode)
 }
