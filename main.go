@@ -61,6 +61,7 @@ func main() {
 				Name:  "init",
 				Usage: "Create .env or add a missing TOTP encryption key to existing config",
 				Flags: []cli.Flag{
+					&cli.StringFlag{Name: "signing-algorithm", Value: "RS256", Usage: "JWT signing algorithm: RS256 or ML-DSA-65 (post-quantum). Only applies when creating a new .env"},
 					&cli.StringFlag{
 						Name:  "url",
 						Usage: "Application URL (e.g. https://auth.example.com)",
@@ -82,6 +83,7 @@ func main() {
 				Name:  "start",
 				Usage: "Start the HTTP server",
 				Flags: []cli.Flag{
+					&cli.StringFlag{Name: "signing-algorithm", Value: "RS256", Usage: "JWT signing algorithm: RS256 or ML-DSA-65 (post-quantum). Only applies when creating a new .env"},
 					&cli.StringFlag{
 						Name:  "env-file",
 						Usage: "Path to the .env file to load (default: .env in the current directory)",

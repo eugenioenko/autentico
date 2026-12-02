@@ -6,41 +6,117 @@ import (
 	"crypto/x509"
 	"encoding/base64"
 	"encoding/pem"
+	"fmt"
 	"log/slog"
 	"os"
 	"strings"
 	"sync"
 
+	"github.com/cloudflare/circl/sign/mldsa/mldsa65"
+	"github.com/golang-jwt/jwt/v5"
+
 	"github.com/eugenioenko/autentico/pkg/config"
 )
 
 var (
-	privateKey *rsa.PrivateKey
-	publicKey  *rsa.PublicKey
-	once       sync.Once
+	privateKey      *rsa.PrivateKey
+	publicKey       *rsa.PublicKey
+	once            sync.Once
+	loadErr         error
+	signingKey      any
+	verificationKey any
+	algorithm       string
 )
 
+// Init loads the one installation signing key. Startup must check its error.
+func Init() error { once.Do(initKeys); return loadErr }
+
 func initKeys() {
-	b64 := config.GetBootstrap().PrivateKeyBase64
-	if b64 != "" {
-		if key := decodeBase64PEM(b64); key != nil {
-			privateKey = key
-			publicKey = &key.PublicKey
+	bs := config.GetBootstrap()
+	algorithm = bs.JwtSigningAlg
+	if algorithm == "" {
+		algorithm = config.SigningAlgRS256
+	}
+	if algorithm != config.SigningAlgRS256 && algorithm != config.SigningAlgMLDSA65 {
+		// RFC 8725 §3.1: fail closed for unsupported algorithms.
+		loadErr = fmt.Errorf("unsupported signing algorithm %q", algorithm)
+		return
+	}
+	raw, decodeErr := base64.StdEncoding.DecodeString(bs.PrivateKeyBase64)
+	var block *pem.Block
+	if decodeErr == nil {
+		block, _ = pem.Decode(raw)
+	}
+	keyAlg := ""
+	if block != nil {
+		switch block.Type {
+		case "RSA PRIVATE KEY":
+			if k, err := x509.ParsePKCS1PrivateKey(block.Bytes); err == nil {
+				privateKey, publicKey = k, &k.PublicKey
+				signingKey, verificationKey = k, &k.PublicKey
+				keyAlg = config.SigningAlgRS256
+			}
+		case "ML-DSA-65 SEED":
+			// RFC 9964 §4: seeds must contain exactly 32 bytes.
+			if len(block.Bytes) == mldsa65.SeedSize {
+				seed := [mldsa65.SeedSize]byte(block.Bytes)
+				pk, sk := mldsa65.NewKeyFromSeed(&seed)
+				signingKey, verificationKey = sk, pk
+				keyAlg = config.SigningAlgMLDSA65
+			}
+		}
+	}
+	// RFC 8725 §3.1: key and configured algorithm must agree.
+	if keyAlg != "" && keyAlg != algorithm {
+		loadErr = fmt.Errorf("AUTENTICO_PRIVATE_KEY is a %s key but AUTENTICO_JWT_SIGNING_ALG is %s; the signing algorithm can only be chosen when the .env is created (autentico init --signing-algorithm). Switching an existing install invalidates all issued tokens and breaks relying parties that verify RS256", keyAlg, algorithm)
+		signingKey, verificationKey, privateKey, publicKey = nil, nil, nil, nil
+		return
+	}
+	if keyAlg != "" {
+		return
+	}
+	if !isTesting() {
+		slog.Warn("AUTENTICO_PRIVATE_KEY missing or undecodable; using an ephemeral signing key; tokens will be invalidated on restart", "alg", algorithm)
+	}
+	if algorithm == config.SigningAlgMLDSA65 {
+		seed, err := GenerateMLDSASeed()
+		if err != nil {
+			loadErr = err
 			return
 		}
-		slog.Warn("AUTENTICO_PRIVATE_KEY is set but could not be decoded — falling back to ephemeral key")
+		pk, sk := mldsa65.NewKeyFromSeed((*[mldsa65.SeedSize]byte)(seed))
+		signingKey, verificationKey = sk, pk
+		return
 	}
-
-	// No stable key configured: generate an ephemeral key and warn (unless in tests).
-	if !isTesting() {
-		slog.Warn("AUTENTICO_PRIVATE_KEY is not set. Using an ephemeral RSA key — all tokens will be invalidated on restart. Run 'autentico init' to generate a stable key.")
-	}
-	key, err := rsa.GenerateKey(rand.Reader, 2048)
+	k, err := rsa.GenerateKey(rand.Reader, 2048)
 	if err != nil {
-		panic("key: failed to generate RSA key: " + err.Error())
+		loadErr = err
+		return
 	}
-	privateKey = key
-	publicKey = &key.PublicKey
+	privateKey, publicKey = k, &k.PublicKey
+	signingKey, verificationKey = k, &k.PublicKey
+}
+
+func SigningMethod() jwt.SigningMethod {
+	if Alg() == config.SigningAlgMLDSA65 {
+		return SigningMethodMLDSA65
+	}
+	return jwt.SigningMethodRS256
+}
+func SigningKey() any      { _ = Init(); return signingKey }
+func VerificationKey() any { _ = Init(); return verificationKey }
+func Alg() string          { _ = Init(); return algorithm }
+
+// GenerateMLDSASeed generates the FIPS 204 §6.1 32-byte key generation seed.
+func GenerateMLDSASeed() ([]byte, error) {
+	seed := make([]byte, mldsa65.SeedSize)
+	_, err := rand.Read(seed)
+	return seed, err
+}
+
+// EncodeMLDSASeedToBase64 uses Autentico's internal seed PEM format.
+func EncodeMLDSASeedToBase64(seed []byte) string {
+	return base64.StdEncoding.EncodeToString(pem.EncodeToMemory(&pem.Block{Type: "ML-DSA-65 SEED", Bytes: seed}))
 }
 
 func isTesting() bool {
@@ -79,11 +155,13 @@ func EncodeKeyToBase64(key *rsa.PrivateKey) string {
 	return base64.StdEncoding.EncodeToString(pemBytes)
 }
 
+// GetPrivateKey is RS256-only; it returns nil in ML-DSA mode.
 func GetPrivateKey() *rsa.PrivateKey {
 	once.Do(initKeys)
 	return privateKey
 }
 
+// GetPublicKey is RS256-only; it returns nil in ML-DSA mode.
 func GetPublicKey() *rsa.PublicKey {
 	once.Do(initKeys)
 	return publicKey

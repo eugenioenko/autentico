@@ -65,13 +65,14 @@ func ValidateAudience(tokenAud []string, requiredAudiences []string) error {
 // ValidateAccessToken parses and validates an access token, returning its claims. It always uses the configured secret and validates the audience.
 func ValidateAccessToken(tokenString string) (*AccessTokenClaims, error) {
 	claims := &AccessTokenClaims{}
-	publicKey := key.GetPublicKey()
+	publicKey := key.VerificationKey()
+	// RFC 8725 §3.1: accept only the installation algorithm.
 	_, err := jwt.ParseWithClaims(tokenString, claims, func(token *jwt.Token) (interface{}, error) {
-		if token.Method != jwt.SigningMethodRS256 {
+		if token.Method.Alg() != key.Alg() {
 			return nil, fmt.Errorf("unexpected signing method: %v", token.Header["alg"])
 		}
 		return publicKey, nil
-	}, jwt.WithExpirationRequired())
+	}, jwt.WithExpirationRequired(), jwt.WithValidMethods([]string{key.Alg()}))
 	if err != nil {
 		return nil, err
 	}

@@ -3,6 +3,7 @@ module github.com/eugenioenko/autentico
 go 1.25.0
 
 require (
+	github.com/cloudflare/circl v1.6.5
 	github.com/coreos/go-oidc/v3 v3.20.0
 	github.com/go-ozzo/ozzo-validation v3.6.0+incompatible
 	github.com/go-webauthn/webauthn v0.15.0

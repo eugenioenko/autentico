@@ -56,3 +56,23 @@ Autentico includes a built-in per-IP token-bucket rate limiter on all authentica
 <Aside type="tip">
 See the [Production Checklist](/deployment/production-checklist/) for a actionable checklist format of these items.
 </Aside>
+
+## Post-quantum JWT signing
+
+RS256 remains the default. New installations may opt into experimental
+ML-DSA-65 via `autentico init --signing-algorithm ML-DSA-65`. One algorithm and
+one key are used per installation. Verification accepts only that algorithm.
+ML-DSA uses pure mode, empty context and randomized (hedged) signing per FIPS
+204 and RFC 9964. JWKS publishes a public AKP key with `alg` and `pub`.
+
+| Consumer | ML-DSA mode |
+| --- | --- |
+| Autentico ForwardAuth, introspection, UserInfo | Supported |
+| Embedded admin/account UIs and oidc-js decoding | Supported |
+| Third-party local JWT verification | Most deployed libraries cannot verify ML-DSA; confirm support before adopting |
+| OIDC conformance suite | Use default RS256 mode |
+
+OIDC Discovery §3 and Core §15.1 require RS256. An ML-DSA-only installation is
+not OIDC-conformant. This option changes JWT signatures only; refresh tokens,
+passkeys, upstream federation verification and TLS are unaffected. Changing an
+existing installation's algorithm is unsupported.

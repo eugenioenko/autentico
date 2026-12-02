@@ -1078,3 +1078,22 @@ This UI behavior introduces no protocol endpoints or discovery metadata.
 |---|---|---|
 | Local signup policy | Personal and shared invitations MUST enforce revocation, expiry, address binding and remaining uses at registration. | A conditional writer transaction creates one ordinary account per use. Only an email-delivered personal invite verifies its bound address. See [signup invitations](signup-invites.md). |
 | RFC 6749 §4.1.1 and RFC 7636 §4 | Invited signup MUST preserve the account client's normal authorization and PKCE checks. | The account UI starts authorization with prompt=create. Invites add no grant type or discovery metadata. |
+
+## Optional ML-DSA-65 signing
+
+The planned `draft-ietf-cose-dilithium` was published as **RFC 9964 (May 2026)**.
+Implementation follows that published standard, particularly §§3–5; the AKP,
+`alg: ML-DSA-65` and `pub` representations remain as planned.
+
+| Specification | Requirement | Status |
+| --- | --- | --- |
+| FIPS 204 §§5.2,5.3 | Pure ML-DSA-65 signing/verification; empty context; hedged signing | Implemented, opt-in at init |
+| RFC 9964 §§3–5 | MUST publish AKP public keys with alg and base64url pub; MUST NOT publish priv | Implemented |
+| RFC 9964 §4 | Seed private key MUST contain 32 bytes | Implemented in internal PEM format |
+| RFC 8725 §3.1 | MUST verify algorithms and match key type | Implemented; startup mismatch guard and strict token verification |
+| OIDC Discovery §3 / Core §15.1 | RS256 MUST be supported | Default RS256 compliant; ML-DSA-only mode intentionally deviates and is not OIDC-conformant |
+
+Black-box coverage: `go test -p 1 -v ./tests/quantum` builds the CLI, creates fresh
+installations via init, onboards an admin, runs Authorization Code + PKCE,
+independently verifies signatures from JWKS, checks UserInfo/introspection,
+refresh, logout, algorithm confusion and startup mismatch rejection.

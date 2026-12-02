@@ -48,7 +48,7 @@ func HandleWellKnownConfig(w http.ResponseWriter, r *http.Request) {
 		},
 		// OIDC Discovery §3: REQUIRED
 		IDTokenSigningAlgValuesSupported: []string{
-			"RS256",
+			key.Alg(), // OIDC Discovery §3: ML-DSA-only mode deviates from the RS256 MUST.
 		},
 		// RFC 8414 §2: RECOMMENDED / OPTIONAL fields
 		UserInfoEndpoint:     fmt.Sprintf("%s/userinfo", issuer),
@@ -99,12 +99,13 @@ func HandleWellKnownConfig(w http.ResponseWriter, r *http.Request) {
 // @Router /oauth2/.well-known/jwks.json [get]
 func HandleJWKS(w http.ResponseWriter, r *http.Request) {
 	kid := config.GetBootstrap().AuthJwkCertKeyID
-	kMap := key.GetRSAPublicKeyJWK(kid)
+	kMap := key.PublicJWK(kid)
 	jwk := model.JWK{
 		Kty: kMap["kty"],
 		Kid: kMap["kid"],
 		Use: kMap["use"],
 		Alg: kMap["alg"],
+		Pub: kMap["pub"],
 		N:   kMap["n"],
 		E:   kMap["e"],
 	}

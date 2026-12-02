@@ -121,9 +121,9 @@ func generateTokens(user user.User, clientID, scope string, cfg *config.Config, 
 		}
 	}
 
-	accessToken := jwt.NewWithClaims(jwt.SigningMethodRS256, accessClaims)
+	accessToken := jwt.NewWithClaims(key.SigningMethod(), accessClaims)
 	accessToken.Header["kid"] = bs.AuthJwkCertKeyID
-	signedAccessToken, err := accessToken.SignedString(key.GetPrivateKey())
+	signedAccessToken, err := accessToken.SignedString(key.SigningKey())
 	if err != nil {
 		return nil, fmt.Errorf("could not sign access token: %v", err)
 	}
@@ -157,7 +157,7 @@ func generateTokens(user user.User, clientID, scope string, cfg *config.Config, 
 	return result, nil
 }
 
-// GenerateIDToken creates an OIDC ID token JWT signed with RS256.
+// GenerateIDToken creates an ID token signed with the installation algorithm.
 // OIDC Core §3.1.3.3: the ID token MUST contain iss, sub, aud, exp, iat.
 // OIDC Core §3.1.3.3: nonce MUST be present if sent in the authorization request.
 // OIDC Core §3.1.3.6: at_hash SHOULD be included when the ID token is issued from the token endpoint.
@@ -240,10 +240,10 @@ func GenerateIDToken(user user.User, sessionID string, nonce string, scope strin
 		}
 	}
 
-	idToken := jwt.NewWithClaims(jwt.SigningMethodRS256, claims)
+	idToken := jwt.NewWithClaims(key.SigningMethod(), claims)
 	idToken.Header["kid"] = bs.AuthJwkCertKeyID
 
-	signedIDToken, err := idToken.SignedString(key.GetPrivateKey())
+	signedIDToken, err := idToken.SignedString(key.SigningKey())
 	if err != nil {
 		return "", fmt.Errorf("could not sign id token: %v", err)
 	}
@@ -277,9 +277,9 @@ func GenerateClientCredentialsToken(clientID string, scope string, cfg *config.C
 		"scope":     scope,
 	}
 
-	accessToken := jwt.NewWithClaims(jwt.SigningMethodRS256, accessClaims)
+	accessToken := jwt.NewWithClaims(key.SigningMethod(), accessClaims)
 	accessToken.Header["kid"] = bs.AuthJwkCertKeyID
-	signedAccessToken, err := accessToken.SignedString(key.GetPrivateKey())
+	signedAccessToken, err := accessToken.SignedString(key.SigningKey())
 	if err != nil {
 		return nil, fmt.Errorf("could not sign access token: %v", err)
 	}

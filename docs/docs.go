@@ -6410,11 +6410,15 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "kty": {
-                    "description": "Key Type (e.g., RSA)",
+                    "description": "Key Type (RSA or AKP)",
                     "type": "string"
                 },
                 "n": {
                     "description": "Modulus (base64url-encoded)",
+                    "type": "string"
+                },
+                "pub": {
+                    "description": "AKP public key (base64url, RFC 9964 §3)",
                     "type": "string"
                 },
                 "use": {

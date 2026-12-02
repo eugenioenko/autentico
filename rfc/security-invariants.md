@@ -194,3 +194,19 @@ Password display is an explicit, per-field UI choice. Server pages progressively
 ## Personal TOTP removal (#622)
 
 The Account UI sends `current_password` and a separate six-digit `code` when disabling TOTP. The existing API requires both for accounts with a local password; passwordless accounts need only the code. RFC 6238 §5.2 replay protection applies across setup, login and removal, so the UI asks for a fresh code and explains waiting after a previous use. Closing or canceling the form clears both credentials and its error. Removal revokes sessions and does not change global MFA policy. An isolated Playwright test enrolls and removes TOTP through the real account UI and HTTP APIs, including missing password, invalid/reused codes, cancellation and subsequent password-only login.
+
+## JWT signing algorithm
+
+Exactly one signing algorithm is selected when creating the installation with
+`init`: RS256 (default) or ML-DSA-65. Changing an existing installation is
+unsupported. Access-token verification uses both `WithValidMethods` and an
+explicit key-function algorithm check (RFC 8725 §3.1). ID-token hints accept only
+the active algorithm, while still permitting expired hints for logout.
+A valid private key of another type causes startup to fail before opening the DB.
+Missing/undecodable keys retain the ephemeral fallback for the chosen algorithm.
+
+ML-DSA uses pure mode, empty context and hedged signing (FIPS 204 §§5.2–5.3,
+RFC 9964 §5). The internal private-key format is base64 of PEM type
+`ML-DSA-65 SEED` with exactly 32 seed bytes; this is not PKCS#8. Seeds and expanded
+private keys must never be logged. Public JWKS uses AKP, ML-DSA-65 and base64url
+`pub` (RFC 9964 §§3,5), never `priv`. Refresh-token HS256 is unchanged.
