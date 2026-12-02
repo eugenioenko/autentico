@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/rand"
 	"crypto/rsa"
+	"crypto/sha3"
 	"encoding/base64"
 	"encoding/json"
 	"encoding/pem"
@@ -123,8 +124,15 @@ func TestInitAlgorithms(t *testing.T) {
 			require.True(t, os.IsNotExist(err))
 		})
 	}
+	for _, invalid := range []string{"ES256", "", "ML-DSA-87", "none"} {
+		dir := t.TempDir()
+		out, err := run(t, dir, "init", "--signing-algorithm", invalid)
+		require.Error(t, err, out)
+		_, err = os.Stat(filepath.Join(dir, ".env"))
+		require.True(t, os.IsNotExist(err))
+	}
 	dir := t.TempDir()
-	out, err := run(t, dir, "init", "--signing-algorithm", "ES256")
+	out, err := run(t, dir, "start", "--auto-setup", "--signing-algorithm", "")
 	require.Error(t, err, out)
 	_, err = os.Stat(filepath.Join(dir, ".env"))
 	require.True(t, os.IsNotExist(err))
@@ -300,6 +308,12 @@ func TestQuantumInstallationFlow(t *testing.T) {
 	}
 	verify(pair.Access)
 	verify(pair.ID)
+	idPayload, err := base64.RawURLEncoding.DecodeString(strings.Split(pair.ID, ".")[1])
+	require.NoError(t, err)
+	var issuedIDClaims map[string]any
+	require.NoError(t, json.Unmarshal(idPayload, &issuedIDClaims))
+	digest := sha3.SumSHAKE256([]byte(pair.Access), 64)
+	require.Equal(t, base64.RawURLEncoding.EncodeToString(digest[:32]), issuedIDClaims["at_hash"])
 	require.Less(t, len(pair.Access), 6*1024)
 	check := func(access string) {
 		status, _, body = request("GET", "/oauth2/userinfo", "", access, "")

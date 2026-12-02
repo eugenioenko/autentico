@@ -99,7 +99,7 @@ RS256. Bootstrap environment values must use the exact uppercase spelling.
 Existing installations without the variable continue using RS256.
 
 Keep the generated private key secret and stable across restarts. The server
-refuses a valid key of the wrong algorithm before opening the database.
+refuses a valid recognized RSA or ML-DSA-65 key of the other algorithm before opening the database.
 Algorithm migration, dual keys and rotation are unsupported. Refresh tokens
 continue to use HS256. Most third-party OIDC libraries cannot verify ML-DSA;
 this mode does not satisfy OIDC's mandatory RS256 requirements.

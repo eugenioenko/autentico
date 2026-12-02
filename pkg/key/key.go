@@ -68,7 +68,7 @@ func initKeys() {
 	}
 	// RFC 8725 §3.1: key and configured algorithm must agree.
 	if keyAlg != "" && keyAlg != algorithm {
-		loadErr = fmt.Errorf("AUTENTICO_PRIVATE_KEY is a %s key but AUTENTICO_JWT_SIGNING_ALG is %s; the signing algorithm can only be chosen when the .env is created (autentico init --signing-algorithm). Switching an existing install invalidates all issued tokens and breaks relying parties that verify RS256", keyAlg, algorithm)
+		loadErr = fmt.Errorf("AUTENTICO_PRIVATE_KEY is a %s key but AUTENTICO_JWT_SIGNING_ALG is %s; restore AUTENTICO_JWT_SIGNING_ALG=%s to match the existing key. The signing algorithm can only be chosen when the .env is created (autentico init --signing-algorithm). Switching an existing install invalidates all issued tokens and breaks relying parties that verify RS256", keyAlg, algorithm, keyAlg)
 		signingKey, verificationKey, privateKey, publicKey = nil, nil, nil, nil
 		return
 	}

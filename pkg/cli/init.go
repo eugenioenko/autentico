@@ -149,6 +149,10 @@ func buildEnvContent(p envParams) string {
 }
 
 func RunInit(c *cli.Context) error {
+	// RFC 8725 §3.1: an explicitly empty algorithm is not an allowed choice.
+	if c.IsSet("signing-algorithm") && c.String("signing-algorithm") == "" {
+		return fmt.Errorf("invalid --signing-algorithm %q: must be RS256 or ML-DSA-65", "")
+	}
 	// RFC 8725 §3.1: reject unsupported algorithms before generating secrets.
 	alg, err := normalizeSigningAlgorithm(c.String("signing-algorithm"))
 	if err != nil {

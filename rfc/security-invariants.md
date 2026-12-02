@@ -202,7 +202,9 @@ Exactly one signing algorithm is selected when creating the installation with
 unsupported. Access-token verification uses both `WithValidMethods` and an
 explicit key-function algorithm check (RFC 8725 §3.1). ID-token hints accept only
 the active algorithm, while still permitting expired hints for logout.
-A valid private key of another type causes startup to fail before opening the DB.
+A valid recognized RSA or ML-DSA-65 key of the other supported algorithm causes
+startup to fail before opening the DB. Unknown PEM types use the undecodable-key
+ephemeral fallback.
 Missing/undecodable keys retain the ephemeral fallback for the chosen algorithm.
 
 ML-DSA uses pure mode, empty context and hedged signing (FIPS 204 §§5.2–5.3,
@@ -210,3 +212,8 @@ RFC 9964 §5). The internal private-key format is base64 of PEM type
 `ML-DSA-65 SEED` with exactly 32 seed bytes; this is not PKCS#8. Seeds and expanded
 private keys must never be logged. Public JWKS uses AKP, ML-DSA-65 and base64url
 `pub` (RFC 9964 §§3,5), never `priv`. Refresh-token HS256 is unchanged.
+
+ID-token `at_hash` retains half SHA-256 for RS256 and uses the first 32 bytes of
+64-byte SHAKE256 output for ML-DSA-65, following the OpenID Connect Token Hash
+Algorithm Implementer's Guide 1.0 draft 00 §2 (Table 1). The claim is omitted
+when no access token is supplied; this hash does not prehash the ML-DSA JWS.

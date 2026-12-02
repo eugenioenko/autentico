@@ -1097,3 +1097,8 @@ Black-box coverage: `go test -p 1 -v ./tests/quantum` builds the CLI, creates fr
 installations via init, onboards an admin, runs Authorization Code + PKCE,
 independently verifies signatures from JWKS, checks UserInfo/introspection,
 refresh, logout, algorithm confusion and startup mismatch rejection.
+
+The ID-token `at_hash` digest follows the [OpenID Connect Token Hash Algorithm
+Implementer's Guide 1.0 draft 00 §2](https://openid.net/specs/openid-connect-token-hash-algorithms-1_0.html#section-2):
+RS256 uses SHA-256 and ML-DSA-65 uses 64-byte SHAKE256 output, each truncated to
+its left half before base64url encoding. Published example vectors are unit tested.

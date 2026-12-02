@@ -2,6 +2,7 @@ package token
 
 import (
 	"crypto/sha256"
+	"crypto/sha3"
 	"encoding/base64"
 	"fmt"
 	"net/http"
@@ -187,8 +188,7 @@ func GenerateIDToken(user user.User, sessionID string, nonce string, scope strin
 	// OIDC Core §3.1.3.6: at_hash is the base64url encoding of the left-most half of the
 	// hash of the access token value. SHA-256 is used for RS256 signed tokens.
 	if accessToken != "" {
-		hash := sha256.Sum256([]byte(accessToken))
-		claims["at_hash"] = base64.RawURLEncoding.EncodeToString(hash[:sha256.Size/2])
+		claims["at_hash"] = accessTokenHash(accessToken, key.Alg())
 	}
 
 	// OIDC Core §3.1.3.7: azp SHOULD be present when the ID token has a single audience
@@ -329,4 +329,16 @@ func SetRefreshTokenCookie(w http.ResponseWriter, refreshToken string) {
 		SameSite: http.SameSiteStrictMode,
 		Path:     "/",
 	})
+}
+
+// accessTokenHash follows OIDC Core §3.1.3.6 and the OpenID Connect Token Hash
+// Algorithm Implementer's Guide 1.0 draft 00 §2, Table 1: ML-DSA uses 64-byte
+// SHAKE256, then the left half. This does not change the pure JWS signing mode.
+func accessTokenHash(accessToken, alg string) string {
+	if alg == config.SigningAlgMLDSA65 {
+		digest := sha3.SumSHAKE256([]byte(accessToken), 64)
+		return base64.RawURLEncoding.EncodeToString(digest[:32])
+	}
+	digest := sha256.Sum256([]byte(accessToken))
+	return base64.RawURLEncoding.EncodeToString(digest[:sha256.Size/2])
 }
