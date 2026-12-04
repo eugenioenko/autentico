@@ -98,9 +98,6 @@ func runStart(c *cli.Context, federationLogin *federation.LoginHandler) error {
 		return err
 	}
 	slog.Info("jwt signing", "alg", key.Alg(), "kid", config.GetBootstrap().AuthJwkCertKeyID)
-	if key.Alg() == config.SigningAlgMLDSA65 {
-		slog.Warn("Most third-party relying parties cannot verify ML-DSA tokens; this installation is not OIDC-conformant")
-	}
 
 	bs := config.GetBootstrap()
 
