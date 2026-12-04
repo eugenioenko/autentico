@@ -123,7 +123,7 @@ func TestInitAlgorithms(t *testing.T) {
 			require.NoError(t, os.WriteFile(filepath.Join(dir, ".env"), []byte(changed), 0600))
 			out, err = run(t, dir, "start")
 			require.Error(t, err, out)
-			require.Contains(t, out, "--signing-algorithm")
+			require.Contains(t, out, "signing key uses "+strings.ToUpper(alg)+", but AUTENTICO_JWT_SIGNING_ALG="+other+"; set AUTENTICO_JWT_SIGNING_ALG="+strings.ToUpper(alg))
 			_, err = os.Stat(filepath.Join(dir, "autentico.db"))
 			require.True(t, os.IsNotExist(err))
 		})

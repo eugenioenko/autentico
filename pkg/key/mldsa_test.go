@@ -68,7 +68,11 @@ func TestSigningKeyLoading(t *testing.T) {
 			config.Bootstrap.PrivateKeyBase64 = tc.value
 			err := Init()
 			if tc.mismatch {
-				require.ErrorContains(t, err, "--signing-algorithm")
+				keyAlg := config.SigningAlgRS256
+				if tc.alg == config.SigningAlgRS256 {
+					keyAlg = config.SigningAlgMLDSA65
+				}
+				require.EqualError(t, err, "signing key uses "+keyAlg+", but AUTENTICO_JWT_SIGNING_ALG="+tc.alg+"; set AUTENTICO_JWT_SIGNING_ALG="+keyAlg)
 				require.Nil(t, SigningKey())
 				return
 			}
