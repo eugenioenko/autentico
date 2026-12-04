@@ -58,11 +58,15 @@ func cliEnv() []string {
 }
 func run(t *testing.T, dir string, args ...string) (string, error) {
 	t.Helper()
+	return runWithEnv(t, dir, nil, args...)
+}
+func runWithEnv(t *testing.T, dir string, extraEnv []string, args ...string) (string, error) {
+	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, binary, args...)
 	cmd.Dir = dir
-	cmd.Env = cliEnv()
+	cmd.Env = append(cliEnv(), extraEnv...)
 	out, err := cmd.CombinedOutput()
 	require.NoError(t, ctx.Err(), string(out))
 	return string(out), err
@@ -174,7 +178,7 @@ func TestAutoSetupQuantum(t *testing.T) {
 	for _, tc := range []struct{ name, env, flag string }{
 		{"flag", "", "ml-dsa-65"},
 		{"environment", "ML-DSA-65", ""},
-		{"flag beats environment", "RS256", "ML-DSA-65"},
+		{"matching environment and normalized flag", "ML-DSA-65", "ml-dsa-65"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			dir := t.TempDir()
@@ -195,6 +199,29 @@ func TestAutoSetupQuantum(t *testing.T) {
 			require.NoError(t, json.NewDecoder(r.Body).Decode(&discovery))
 			require.Equal(t, []any{"ML-DSA-65"}, discovery["id_token_signing_alg_values_supported"])
 		})
+	}
+}
+
+func TestAutoSetupRejectsSigningConflict(t *testing.T) {
+	for _, tc := range []struct{ env, flag string }{
+		{"RS256", "ML-DSA-65"},
+		{"ML-DSA-65", "RS256"},
+	} {
+		for _, envFile := range []string{".env", "custom.env"} {
+			t.Run(tc.flag+"/"+envFile, func(t *testing.T) {
+				dir := t.TempDir()
+				args := []string{"start", "--auto-setup", "--dev", "--signing-algorithm", tc.flag}
+				if envFile != ".env" {
+					args = append(args, "--env-file", envFile)
+				}
+				out, err := runWithEnv(t, dir, []string{"AUTENTICO_JWT_SIGNING_ALG=" + tc.env}, args...)
+				require.Error(t, err, out)
+				require.Contains(t, out, "conflicts")
+				require.Contains(t, out, "unset the environment variable or make it match the flag")
+				require.NoFileExists(t, filepath.Join(dir, envFile))
+				require.NoFileExists(t, filepath.Join(dir, "autentico.db"))
+			})
+		}
 	}
 }
 

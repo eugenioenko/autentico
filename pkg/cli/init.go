@@ -267,12 +267,11 @@ func autoGenerateConfig(envPath, urlFlag string, devFlag bool, algorithmFlag ...
 		return fmt.Errorf("auto-setup: failed to check env file: %w", err)
 	}
 
-	// Algorithm precedence mirrors URL: flag > environment > RS256.
-	algInput := os.Getenv("AUTENTICO_JWT_SIGNING_ALG")
-	if len(algorithmFlag) > 0 && algorithmFlag[0] != "" {
-		algInput = algorithmFlag[0]
+	algFlag := ""
+	if len(algorithmFlag) > 0 {
+		algFlag = algorithmFlag[0]
 	}
-	alg, err := normalizeSigningAlgorithm(algInput)
+	alg, err := autoSetupSigningAlgorithm(algFlag)
 	if err != nil {
 		return err
 	}
@@ -351,6 +350,30 @@ func randomHex(n int) (string, error) {
 		return "", err
 	}
 	return hex.EncodeToString(b), nil
+}
+
+// autoSetupSigningAlgorithm rejects conflicting inputs before creating configuration.
+func autoSetupSigningAlgorithm(flag string) (string, error) {
+	env, present := os.LookupEnv("AUTENTICO_JWT_SIGNING_ALG")
+	// RFC 8725 §3.1: bootstrap environment values must name a supported algorithm exactly.
+	if present && env != config.SigningAlgRS256 && env != config.SigningAlgMLDSA65 {
+		return "", fmt.Errorf("invalid AUTENTICO_JWT_SIGNING_ALG %q: must be RS256 or ML-DSA-65", env)
+	}
+	if flag != "" {
+		alg, err := normalizeSigningAlgorithm(flag)
+		if err != nil {
+			return "", err
+		}
+		// RFC 8725 §3.1 / installation policy: reject conflicting algorithm choices.
+		if present && env != alg {
+			return "", fmt.Errorf("--signing-algorithm %s conflicts with AUTENTICO_JWT_SIGNING_ALG=%s; unset the environment variable or make it match the flag", alg, env)
+		}
+		return alg, nil
+	}
+	if present {
+		return env, nil
+	}
+	return config.SigningAlgRS256, nil
 }
 
 // normalizeSigningAlgorithm normalizes CLI input; bootstrap env values remain strict.

@@ -94,8 +94,11 @@ autentico start
 The CLI accepts `RS256` (default) and `ML-DSA-65` case-insensitively. An explicit
 `--signing-algorithm` on an existing `.env` fails without changing the file.
 `start --auto-setup --signing-algorithm ML-DSA-65` selects it when auto-creating
-configuration. Auto-setup precedence is flag, `AUTENTICO_JWT_SIGNING_ALG`, then
-RS256. Bootstrap environment values must use the exact uppercase spelling.
+configuration. Auto-setup uses the flag or `AUTENTICO_JWT_SIGNING_ALG`, defaulting
+to RS256 when neither is supplied. If both are supplied, they must select the
+same algorithm; a conflict fails before creating the configuration file or
+database. Unset the environment variable or make it match the flag. Bootstrap
+environment values must use the exact uppercase spelling.
 Existing installations without the variable continue using RS256.
 
 Keep the generated private key secret and stable across restarts. The server

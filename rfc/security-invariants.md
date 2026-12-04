@@ -199,7 +199,11 @@ The Account UI sends `current_password` and a separate six-digit `code` when dis
 
 Exactly one signing algorithm is selected when creating the installation with
 `init`: RS256 (default) or ML-DSA-65. Changing an existing installation is
-unsupported. Access-token verification uses both `WithValidMethods` and an
+unsupported. New auto-setup configuration rejects conflicting explicit signing
+flags and `AUTENTICO_JWT_SIGNING_ALG` before writing the env file or opening the
+DB; matching values and CLI case normalization are allowed. Auto-setup does not
+overwrite the process environment to resolve conflicts.
+Access-token verification uses both `WithValidMethods` and an
 explicit key-function algorithm check (RFC 8725 §3.1). ID-token hints accept only
 the active algorithm, while still permitting expired hints for logout.
 A valid recognized RSA or ML-DSA-65 key of the other supported algorithm causes
