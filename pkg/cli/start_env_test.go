@@ -88,6 +88,7 @@ func TestAutoGenerateConfigEnvFile(t *testing.T) {
 			require.NoError(t, err)
 			require.Equal(t, "https://custom.example", values["AUTENTICO_APP_URL"])
 			require.NotEmpty(t, values["AUTENTICO_PRIVATE_KEY"])
+			require.Equal(t, "bcrypt", values["AUTENTICO_CREDENTIAL_HASH_ALG"])
 			if path != ".env" {
 				_, err := os.Stat(".env")
 				require.True(t, os.IsNotExist(err))

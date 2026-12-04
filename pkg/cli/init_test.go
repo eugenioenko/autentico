@@ -38,6 +38,7 @@ func TestRunInit(t *testing.T) {
 	sContent := string(content)
 	assert.Contains(t, sContent, "AUTENTICO_APP_URL=http://test.com")
 	assert.Contains(t, sContent, "AUTENTICO_PRIVATE_KEY=")
+	assert.Contains(t, sContent, "AUTENTICO_CREDENTIAL_HASH_ALG=bcrypt")
 	// Production mode: secure cookies must be true
 	assert.Contains(t, sContent, "AUTENTICO_CSRF_SECURE_COOKIE=true")
 	assert.Contains(t, sContent, "AUTENTICO_REFRESH_TOKEN_COOKIE_ONLY=false")

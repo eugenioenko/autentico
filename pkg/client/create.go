@@ -7,8 +7,8 @@ import (
 	"time"
 
 	authcode "github.com/eugenioenko/autentico/pkg/auth_code"
+	"github.com/eugenioenko/autentico/pkg/credentialhash"
 	"github.com/eugenioenko/autentico/pkg/db"
-	"golang.org/x/crypto/bcrypt"
 )
 
 func CreateClient(req ClientCreateRequest) (*ClientResponse, error) {
@@ -72,11 +72,11 @@ func createClientInternal(tx *sql.Tx, clientID string, req ClientCreateRequest) 
 				return nil, fmt.Errorf("failed to generate client secret: %w", err)
 			}
 		}
-		hashed, err := bcrypt.GenerateFromPassword([]byte(clientSecret), bcrypt.DefaultCost)
+		hashed, err := credentialhash.Hash(clientSecret)
 		if err != nil {
 			return nil, fmt.Errorf("failed to hash client secret: %w", err)
 		}
-		hashedSecret = string(hashed)
+		hashedSecret = hashed
 	}
 
 	redirectURIs, _ := json.Marshal(req.RedirectURIs)

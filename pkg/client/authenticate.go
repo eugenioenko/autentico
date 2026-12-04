@@ -7,7 +7,7 @@ import (
 	"net/url"
 	"strings"
 
-	"golang.org/x/crypto/bcrypt"
+	"github.com/eugenioenko/autentico/pkg/credentialhash"
 )
 
 // AuthenticateClient verifies the client credentials
@@ -32,7 +32,7 @@ func AuthenticateClient(clientID, clientSecret string) (*Client, error) {
 		return nil, fmt.Errorf("client secret required for confidential clients")
 	}
 
-	err = bcrypt.CompareHashAndPassword([]byte(client.ClientSecret), []byte(clientSecret))
+	err = credentialhash.Verify(client.ClientSecret, clientSecret)
 	if err != nil {
 		return nil, fmt.Errorf("invalid client credentials")
 	}

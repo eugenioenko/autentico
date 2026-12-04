@@ -1102,3 +1102,12 @@ The ID-token `at_hash` digest follows the [OpenID Connect Token Hash Algorithm
 Implementer's Guide 1.0 draft 00 §2](https://openid.net/specs/openid-connect-token-hash-algorithms-1_0.html#section-2):
 RS256 uses SHA-256 and ML-DSA-65 uses 64-byte SHAKE256 output, each truncated to
 its left half before base64url encoding. Published example vectors are unit tested.
+
+
+## Opt-in credential hashing
+
+| Specification | Requirement | Status |
+| --- | --- | --- |
+| OWASP Password Storage §Argon2id / RFC 9106 §3.1 | Use Argon2id version 19 with a unique salt and an appropriate memory/time profile | Opt-in: 19 MiB, two passes, one lane, 16-byte random salt, 32-byte tag |
+| OWASP Password Storage §bcrypt | Preserve verification of legacy bcrypt credentials | Implemented for passwords and client secrets, independent of the selected write algorithm |
+| Local credential hashing policy §§1–3 | Keep bcrypt default; no automatic rehash; reject unsupported PHC parameters before expensive work | Implemented; no protocol/discovery/schema changes. See [credential hashing](credential-hashing.md). |

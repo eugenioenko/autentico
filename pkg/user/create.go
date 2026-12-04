@@ -4,10 +4,9 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/eugenioenko/autentico/pkg/credentialhash"
 	"github.com/eugenioenko/autentico/pkg/db"
-
 	"github.com/rs/xid"
-	"golang.org/x/crypto/bcrypt"
 )
 
 // CreatePasskeyUser creates a user with a NULL password for passkey-only authentication.
@@ -45,19 +44,18 @@ func CreateUserWithRole(username, password, email, role string) (*UserResponse, 
 		role = "user"
 	}
 
-	hashedPassword, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
+	hashedPassword, err := credentialhash.Hash(password)
 	if err != nil {
 		err = fmt.Errorf("failed to hash password: %w", err)
 		return nil, err
 	}
-	hashedPasswordStr := string(hashedPassword)
 
 	var emailParam any
 	if email != "" {
 		emailParam = email
 	}
 	query := `INSERT INTO users (id, username, password, email, registered_at, role) VALUES (?, ?, ?, ?, CURRENT_TIMESTAMP, ?) RETURNING created_at`
-	row := db.GetDB().QueryRow(query, id, username, hashedPasswordStr, emailParam, role)
+	row := db.GetDB().QueryRow(query, id, username, hashedPassword, emailParam, role)
 	err = row.Scan(&createdAt)
 	if err != nil {
 		err = fmt.Errorf("failed to create user: %w", err)

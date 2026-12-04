@@ -7,29 +7,23 @@ import (
 	"log/slog"
 	"time"
 
-	"golang.org/x/crypto/bcrypt"
-
 	"github.com/eugenioenko/autentico/pkg/config"
+	"github.com/eugenioenko/autentico/pkg/credentialhash"
 	"github.com/eugenioenko/autentico/pkg/db"
 )
 
 // ErrAccountLocked is returned when the account is temporarily locked due to too many failed login attempts.
 var ErrAccountLocked = errors.New("account is temporarily locked due to too many failed login attempts")
 
-// dummyHash is a pre-computed bcrypt hash used to burn CPU time when a
-// username is not found, so the response time is indistinguishable from
-// a valid-user-wrong-password attempt.
-var dummyHash, _ = bcrypt.GenerateFromPassword([]byte("anti-timing-dummy"), bcrypt.DefaultCost)
-
 // verifyPasswordWithLockout checks the password against the user's stored hash
 // and enforces account lockout on repeated failures. Both AuthenticateUser and
 // VerifyPassword delegate to this so lockout policy is defined in one place.
 func verifyPasswordWithLockout(usr *User, password string) error {
 	cfg := config.Get()
-	// OWASP Authentication §Account Lockout: compute bcrypt outside the writer,
+	// OWASP Authentication §Account Lockout: verify the credential hash outside the writer,
 	// then check current credentials/lockout and account every failed attempt atomically.
-	matches := bcrypt.CompareHashAndPassword([]byte(usr.Password), []byte(password)) == nil
-	// OWASP Authentication Responses: keep the bcrypt work on locked accounts,
+	matches := credentialhash.Verify(usr.Password, password) == nil
+	// OWASP Authentication Responses: keep the hash work on locked accounts,
 	// matching unknown usernames instead of exposing a cheap lockout fast path.
 	if cfg.AuthAccountLockoutMaxAttempts > 0 && usr.LockedUntil != nil && usr.LockedUntil.After(time.Now()) {
 		return ErrAccountLocked
@@ -118,7 +112,7 @@ func AuthenticateUser(username, password string) (*User, error) {
 	user.Email = nullStringToString(email)
 	if err != nil {
 		if err == sql.ErrNoRows {
-			_ = bcrypt.CompareHashAndPassword(dummyHash, []byte(password))
+			credentialhash.DummyVerify(password)
 			return nil, fmt.Errorf("invalid username or password")
 		}
 		return nil, fmt.Errorf("failed to retrieve user: %w", err)
