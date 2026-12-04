@@ -9,7 +9,7 @@ Autentico requires four secrets to start:
 
 | Variable | Purpose |
 |---|---|
-| `AUTENTICO_PRIVATE_KEY` | RSA private key (base64-encoded PEM). Used to sign access tokens and ID tokens with RS256. Clients and resource servers verify those tokens against the public key exposed at `/oauth2/.well-known/jwks.json`. If unset, an ephemeral key is generated on startup and access and ID tokens are invalidated on restart. |
+| `AUTENTICO_PRIVATE_KEY` | Signing key (base64 PEM): RSA PKCS#1 for default RS256, or an internal `ML-DSA-65 SEED` PEM containing the 32-byte FIPS 204 seed. Used to sign access and ID tokens. Clients and resource servers verify those tokens against the public key exposed at `/oauth2/.well-known/jwks.json`. If unset, an ephemeral key is generated on startup and access and ID tokens are invalidated on restart. |
 | `AUTENTICO_CSRF_SECRET_KEY` | HMAC secret for CSRF token signing. Protects browser-facing form submissions (login, MFA, onboarding) from cross-site request forgery. |
 | `AUTENTICO_ACCESS_TOKEN_SECRET` | Secret used when generating opaque access token identifiers stored in the database. Not the JWT signing key — that is the RSA key above. |
 | `AUTENTICO_REFRESH_TOKEN_SECRET` | HMAC secret used to sign refresh tokens with HS256. Refresh tokens are opaque to relying parties and must not be parsed or depended on for their internal structure. |
@@ -81,3 +81,28 @@ Once generated:
 <Aside type="tip">
 Back up `AUTENTICO_PRIVATE_KEY` securely. Losing it means previously issued access and ID tokens become unverifiable.
 </Aside>
+
+## Optional post-quantum signing
+
+For a new installation only:
+
+```sh
+autentico init --signing-algorithm ML-DSA-65
+autentico start
+```
+
+The CLI accepts `RS256` (default) and `ML-DSA-65` case-insensitively. An explicit
+`--signing-algorithm` on an existing `.env` fails without changing the file.
+`start --auto-setup --signing-algorithm ML-DSA-65` selects it when auto-creating
+configuration. Auto-setup uses the flag or `AUTENTICO_JWT_SIGNING_ALG`, defaulting
+to RS256 when neither is supplied. If both are supplied, they must select the
+same algorithm; a conflict fails before creating the configuration file or
+database. Unset the environment variable or make it match the flag. Bootstrap
+environment values must use the exact uppercase spelling.
+Existing installations without the variable continue using RS256.
+
+Keep the generated private key secret and stable across restarts. The server
+refuses a valid recognized RSA or ML-DSA-65 key of the other algorithm before opening the database.
+Algorithm migration, dual keys and rotation are unsupported. Refresh tokens
+continue to use HS256. Most third-party OIDC libraries cannot verify ML-DSA;
+this mode does not satisfy OIDC's mandatory RS256 requirements.

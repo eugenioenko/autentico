@@ -16,13 +16,20 @@ const (
 	AccountClientID = "autentico-account"
 )
 
+// Supported installation JWT signing algorithms.
+const (
+	SigningAlgRS256   = "RS256"
+	SigningAlgMLDSA65 = "ML-DSA-65"
+)
+
 // BootstrapConfig holds immutable infrastructure settings loaded from environment
 // variables at startup. AppDomain, AppHost, AppPort, and AppAuthIssuer are derived
 // from AppURL and AppOAuthPath — they are not read from env vars directly.
 type BootstrapConfig struct {
-	DbFilePath   string
-	AppURL       string // AUTENTICO_APP_URL
-	AppOAuthPath string // AUTENTICO_APP_OAUTH_PATH
+	JwtSigningAlg string
+	DbFilePath    string
+	AppURL        string // AUTENTICO_APP_URL
+	AppOAuthPath  string // AUTENTICO_APP_OAUTH_PATH
 	// Derived from AppURL — not set by env vars
 	AppDomain     string
 	AppHost       string
@@ -269,6 +276,7 @@ var (
 		AuthPasskeyRegistrationCookieName: "autentico_passkey_registration",
 		AuthForwardAuthCookiePrefix:       "autentico_fa_",
 		AuthJwkCertKeyID:                  "autentico-key-1",
+		JwtSigningAlg:                     SigningAlgRS256,
 		AuthRefreshTokenCookieName:        "autentico_refresh_token",
 		AuthRefreshTokenCookieOnly:        false,
 		AuthIdpSessionCookieName:          "autentico_idp_session",
@@ -310,6 +318,14 @@ func InitBootstrap(envFiles ...string) error {
 		return fmt.Errorf("failed to load env file: %w", err)
 	}
 
+	// RFC 8725 §3.1: only explicitly supported signing algorithms are accepted.
+	alg, present := os.LookupEnv("AUTENTICO_JWT_SIGNING_ALG")
+	if !present {
+		alg = SigningAlgRS256
+	}
+	if alg != SigningAlgRS256 && alg != SigningAlgMLDSA65 {
+		return fmt.Errorf("invalid AUTENTICO_JWT_SIGNING_ALG %q: must be RS256 or ML-DSA-65", alg)
+	}
 	trustedProxies, err := parseTrustedProxies(getEnv("AUTENTICO_TRUSTED_PROXIES", ""))
 	if err != nil {
 		return err
@@ -355,6 +371,7 @@ func InitBootstrap(envFiles ...string) error {
 		AuthSignupInviteCookieName:        getEnv("AUTENTICO_SIGNUP_INVITE_COOKIE_NAME", "autentico_signup_invite"),
 		AuthPasskeyRegistrationCookieName: getEnv("AUTENTICO_PASSKEY_REGISTRATION_COOKIE_NAME", "autentico_passkey_registration"),
 		AuthForwardAuthCookiePrefix:       getEnv("AUTENTICO_FORWARD_AUTH_COOKIE_PREFIX", "autentico_fa_"),
+		JwtSigningAlg:                     alg,
 		PrivateKeyBase64:                  getEnv("AUTENTICO_PRIVATE_KEY", ""),
 		TotpEncryptionKey:                 getEnv("AUTENTICO_TOTP_ENCRYPTION_KEY", ""),
 		AuthJwkCertKeyID:                  getEnv("AUTENTICO_JWK_CERT_KEY_ID", "autentico-key-1"),

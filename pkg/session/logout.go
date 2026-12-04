@@ -96,8 +96,8 @@ func parseIDTokenHint(hint string) *idTokenHintClaims {
 	// RP-Initiated Logout 1.0 §2: the OP SHOULD accept ID Tokens even when the
 	// exp time has passed — skip claims validation, signature is still verified.
 	_, err := jwt.ParseWithClaims(hint, claims, func(t *jwt.Token) (interface{}, error) {
-		return key.GetPublicKey(), nil
-	}, jwt.WithoutClaimsValidation(), jwt.WithValidMethods([]string{jwt.SigningMethodRS256.Alg()}))
+		return key.VerificationKey(), nil
+	}, jwt.WithoutClaimsValidation(), jwt.WithValidMethods([]string{key.Alg()}))
 	if err != nil {
 		return nil
 	}

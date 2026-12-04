@@ -27,10 +27,11 @@ type JWKSResponse struct {
 
 // JWK represents a single JSON Web Key
 type JWK struct {
-	Kty string `json:"kty"` // Key Type (e.g., RSA)
-	Kid string `json:"kid"` // Key ID
-	Use string `json:"use"` // Public Key Use (e.g., sig)
-	Alg string `json:"alg"` // Algorithm (e.g., RS256)
-	N   string `json:"n"`   // Modulus (base64url-encoded)
-	E   string `json:"e"`   // Exponent (base64url-encoded)
+	Pub string `json:"pub,omitempty"` // AKP public key (base64url, RFC 9964 §3)
+	Kty string `json:"kty"`           // Key Type (RSA or AKP)
+	Kid string `json:"kid"`           // Key ID
+	Use string `json:"use"`           // Public Key Use (e.g., sig)
+	Alg string `json:"alg"`           // Algorithm (e.g., RS256)
+	N   string `json:"n,omitempty"`   // Modulus (base64url-encoded)
+	E   string `json:"e,omitempty"`   // Exponent (base64url-encoded)
 }

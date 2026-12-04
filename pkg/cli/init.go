@@ -12,6 +12,7 @@ import (
 
 	"github.com/urfave/cli/v2"
 
+	"github.com/eugenioenko/autentico/pkg/config"
 	"github.com/eugenioenko/autentico/pkg/dbguard"
 	"github.com/eugenioenko/autentico/pkg/key"
 )
@@ -26,11 +27,15 @@ type envParams struct {
 	refreshSecret string
 	csrfSecret    string
 	privateKeyB64 string
+	signingAlg    string
 	totpKey       string
 	dev           bool
 }
 
 func buildEnvContent(p envParams) string {
+	if p.signingAlg == "" {
+		p.signingAlg = config.SigningAlgRS256
+	}
 	secureCookieValue := "true"
 	cookieComment := "# Cookie security — requires HTTPS. Set to false only for local HTTP development."
 	if p.dev {
@@ -71,8 +76,11 @@ func buildEnvContent(p envParams) string {
 		"# Persistent AES-256 key for TOTP encryption. Keep it when restarting or restoring the DB.",
 		fmt.Sprintf("AUTENTICO_TOTP_ENCRYPTION_KEY=%s", p.totpKey),
 		"",
-		"# ── RSA key for JWT signing ──────────────────────────────────────────────────",
-		"# Base64-encoded RSA private key PEM. Used to sign access tokens and ID tokens (RS256).",
+		"# ── JWT signing key ──────────────────────────────────────────────────",
+		"# RS256 (default) or ML-DSA-65 (post-quantum, experimental). Chosen at init; do not change on an existing install.",
+		"# ML-DSA tokens cannot be verified by most third-party OIDC libraries.",
+		fmt.Sprintf("AUTENTICO_JWT_SIGNING_ALG=%s", p.signingAlg),
+		"# Base64 PEM: RSA PKCS#1 for RS256, ML-DSA-65 SEED for ML-DSA-65.",
 		"# If unset, an ephemeral key is generated on each startup — all tokens are invalidated on restart.",
 		fmt.Sprintf("AUTENTICO_PRIVATE_KEY=%s", p.privateKeyB64),
 		"#",
@@ -141,6 +149,15 @@ func buildEnvContent(p envParams) string {
 }
 
 func RunInit(c *cli.Context) error {
+	// RFC 8725 §3.1: an explicitly empty algorithm is not an allowed choice.
+	if c.IsSet("signing-algorithm") && c.String("signing-algorithm") == "" {
+		return fmt.Errorf("invalid --signing-algorithm %q: must be RS256 or ML-DSA-65", "")
+	}
+	// RFC 8725 §3.1: reject unsupported algorithms before generating secrets.
+	alg, err := normalizeSigningAlgorithm(c.String("signing-algorithm"))
+	if err != nil {
+		return err
+	}
 	outputDir := c.String("output")
 	envPath := filepath.Join(outputDir, ".env")
 	lockPath, err := dbguard.Path(envPath)
@@ -153,6 +170,10 @@ func RunInit(c *cli.Context) error {
 	}
 	defer func() { _ = lock.Close() }()
 	if _, err := os.Stat(envPath); err == nil {
+		// Installation invariant: init never switches an existing signing identity.
+		if c.IsSet("signing-algorithm") {
+			return fmt.Errorf("--signing-algorithm only applies when creating a new .env; %s already exists", envPath)
+		}
 		return addMissingTotpKey(envPath)
 	} else if !os.IsNotExist(err) {
 		return err
@@ -194,9 +215,9 @@ func RunInit(c *cli.Context) error {
 		return fmt.Errorf("failed to generate CSRF secret: %w", err)
 	}
 
-	rsaKey, err := rsa.GenerateKey(rand.Reader, 2048)
+	encodedKey, err := generateSigningKey(alg)
 	if err != nil {
-		return fmt.Errorf("failed to generate RSA key: %w", err)
+		return fmt.Errorf("failed to generate signing key: %w", err)
 	}
 
 	dev := c.Bool("dev")
@@ -211,7 +232,8 @@ func RunInit(c *cli.Context) error {
 		accessSecret:  accessSecret,
 		refreshSecret: refreshSecret,
 		csrfSecret:    csrfSecret,
-		privateKeyB64: key.EncodeKeyToBase64(rsaKey),
+		privateKeyB64: encodedKey,
+		signingAlg:    alg,
 		totpKey:       totpKey,
 		dev:           dev,
 	})
@@ -238,13 +260,21 @@ func RunInit(c *cli.Context) error {
 
 // autoGenerateConfig generates the selected env file if it does not already exist.
 // The caller loads the file after generation.
-func autoGenerateConfig(envPath, urlFlag string, devFlag bool) error {
+func autoGenerateConfig(envPath, urlFlag string, devFlag bool, algorithmFlag ...string) error {
 	if _, err := os.Stat(envPath); err == nil {
 		return nil
 	} else if !os.IsNotExist(err) {
 		return fmt.Errorf("auto-setup: failed to check env file: %w", err)
 	}
 
+	algFlag := ""
+	if len(algorithmFlag) > 0 {
+		algFlag = algorithmFlag[0]
+	}
+	alg, err := autoSetupSigningAlgorithm(algFlag)
+	if err != nil {
+		return err
+	}
 	// Determine the app URL: --url flag > AUTENTICO_APP_URL env var > default.
 	appURL := urlFlag
 	if appURL == "" {
@@ -282,9 +312,9 @@ func autoGenerateConfig(envPath, urlFlag string, devFlag bool) error {
 		return fmt.Errorf("auto-setup: failed to generate CSRF secret: %w", err)
 	}
 
-	rsaKey, err := rsa.GenerateKey(rand.Reader, 2048)
+	encodedKey, err := generateSigningKey(alg)
 	if err != nil {
-		return fmt.Errorf("auto-setup: failed to generate RSA key: %w", err)
+		return fmt.Errorf("auto-setup: failed to generate signing key: %w", err)
 	}
 
 	dev := devFlag || u.Scheme != "https"
@@ -299,7 +329,8 @@ func autoGenerateConfig(envPath, urlFlag string, devFlag bool) error {
 		accessSecret:  accessSecret,
 		refreshSecret: refreshSecret,
 		csrfSecret:    csrfSecret,
-		privateKeyB64: key.EncodeKeyToBase64(rsaKey),
+		privateKeyB64: encodedKey,
+		signingAlg:    alg,
 		totpKey:       totpKey,
 		dev:           dev,
 	})
@@ -319,4 +350,57 @@ func randomHex(n int) (string, error) {
 		return "", err
 	}
 	return hex.EncodeToString(b), nil
+}
+
+// autoSetupSigningAlgorithm rejects conflicting inputs before creating configuration.
+func autoSetupSigningAlgorithm(flag string) (string, error) {
+	env, present := os.LookupEnv("AUTENTICO_JWT_SIGNING_ALG")
+	// RFC 8725 §3.1: bootstrap environment values must name a supported algorithm exactly.
+	if present && env != config.SigningAlgRS256 && env != config.SigningAlgMLDSA65 {
+		return "", fmt.Errorf("invalid AUTENTICO_JWT_SIGNING_ALG %q: must be RS256 or ML-DSA-65", env)
+	}
+	if flag != "" {
+		alg, err := normalizeSigningAlgorithm(flag)
+		if err != nil {
+			return "", err
+		}
+		// RFC 8725 §3.1 / installation policy: reject conflicting algorithm choices.
+		if present && env != alg {
+			return "", fmt.Errorf("--signing-algorithm %s conflicts with AUTENTICO_JWT_SIGNING_ALG=%s; unset the environment variable or make it match the flag", alg, env)
+		}
+		return alg, nil
+	}
+	if present {
+		return env, nil
+	}
+	return config.SigningAlgRS256, nil
+}
+
+// normalizeSigningAlgorithm normalizes CLI input; bootstrap env values remain strict.
+func normalizeSigningAlgorithm(value string) (string, error) {
+	if value == "" {
+		return config.SigningAlgRS256, nil
+	}
+	switch strings.ToUpper(value) {
+	case config.SigningAlgRS256:
+		return config.SigningAlgRS256, nil
+	case config.SigningAlgMLDSA65:
+		return config.SigningAlgMLDSA65, nil
+	default:
+		return "", fmt.Errorf("invalid --signing-algorithm %q: must be RS256 or ML-DSA-65", value)
+	}
+}
+func generateSigningKey(alg string) (string, error) {
+	if alg == config.SigningAlgMLDSA65 {
+		seed, err := key.GenerateMLDSASeed()
+		if err != nil {
+			return "", err
+		}
+		return key.EncodeMLDSASeedToBase64(seed), nil
+	}
+	k, err := rsa.GenerateKey(rand.Reader, 2048)
+	if err != nil {
+		return "", err
+	}
+	return key.EncodeKeyToBase64(k), nil
 }

@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"log"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"os"
@@ -75,7 +76,15 @@ func runStart(c *cli.Context, federationLogin *federation.LoginHandler) error {
 		envFiles = []string{envPath}
 	}
 	if c.Bool("auto-setup") {
-		if err := autoGenerateConfig(envPath, c.String("url"), c.Bool("dev")); err != nil {
+		algFlag := ""
+		if c.IsSet("signing-algorithm") {
+			algFlag = c.String("signing-algorithm")
+			// RFC 8725 §3.1: empty explicit input must not select a default.
+			if algFlag == "" {
+				return fmt.Errorf("invalid --signing-algorithm %q: must be RS256 or ML-DSA-65", algFlag)
+			}
+		}
+		if err := autoGenerateConfig(envPath, c.String("url"), c.Bool("dev"), algFlag); err != nil {
 			return err
 		}
 	}
@@ -83,6 +92,12 @@ func runStart(c *cli.Context, federationLogin *federation.LoginHandler) error {
 	if err := config.InitBootstrap(envFiles...); err != nil {
 		return err
 	}
+
+	// RFC 8725 §3.1: reject key/algorithm mismatch before opening the database.
+	if err := key.Init(); err != nil {
+		return err
+	}
+	slog.Info("jwt signing", "alg", key.Alg(), "kid", config.GetBootstrap().AuthJwkCertKeyID)
 
 	bs := config.GetBootstrap()
 
@@ -123,9 +138,6 @@ func runStart(c *cli.Context, federationLogin *federation.LoginHandler) error {
 	if err := appsettings.LoadIntoConfig(); err != nil {
 		log.Printf("warning: could not load settings from DB: %v", err)
 	}
-
-	// Initialize RSA key (from env var or ephemeral with warning)
-	key.GetPrivateKey()
 
 	// Auto-seed required OAuth2 clients
 	seedAdminClient(false)

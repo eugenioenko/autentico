@@ -109,7 +109,7 @@ It is not designed for organizations that require horizontal scaling of the auth
 
 - **OIDC Discovery** — publishes `/.well-known/openid-configuration` so relying parties auto-configure without hardcoding endpoints
 - **JWK Set** — exposes public signing keys at `/oauth2/.well-known/jwks.json` for independent token verification
-- **RS256 JWT Signing** — asymmetric signing; the private key never leaves the IdP
+- **JWT Signing** — RS256 by default; optional ML-DSA-65 post-quantum signing for new installations. The private key never leaves the IdP
 - **Authorization Code Flow + PKCE** (RFC 7636, S256 enforced by default) — the right default for web and native apps; federation validates registered clients, redirect URIs, scopes, and PKCE before issuing codes
 - **Authorization request validation** — signed continuation parameters are checked against the current client, callback URI, scopes, and PKCE before signup, email verification, magic-link login, and passkey authentication.
 - **Code-only authorization responses** — authorization and client registration support only `response_type=code`; implicit and hybrid response types are rejected.
@@ -174,7 +174,7 @@ It is not designed for organizations that require horizontal scaling of the auth
 | ----------- | ----------------------------- | ------------------------------------------------------------- |
 | Language    | Go 1.25                       | Single-binary deployment, strong concurrency, type safety     |
 | Database    | SQLite (`modernc.org/sqlite`) | No CGo, no external server, sufficient for IdP write patterns |
-| JWT Signing | RS256 (RSA 2048)              | Asymmetric — relying parties verify without holding secrets   |
+| JWT Signing | RS256 (default) or ML-DSA-65  | Asymmetric — relying parties verify without holding secrets   |
 | WebAuthn    | `go-webauthn/webauthn`        | Standards-compliant FIDO2/WebAuthn implementation             |
 | TOTP        | RFC 6238 compliant            | Compatible with Google Authenticator, Authy, 1Password, etc.  |
 | CSRF        | `gorilla/csrf`                | Protects browser-facing form endpoints                        |
@@ -244,6 +244,10 @@ When load characteristics genuinely justify migration, the `pkg/db` boundary mak
 In practice, "200 concurrent logins" corresponds to **20,000–40,000 daily active users** under a typical enterprise login distribution (morning peak, sessions lasting hours). The failure mode at high concurrency is graceful queuing — no errors, just latency — because SQLite's busy timeout absorbs write contention rather than returning errors.
 
 See [`stress/README.md`](stress/README.md) for the full methodology and how to reproduce these numbers.
+
+### Optional post-quantum signing
+
+New installations can select experimental ML-DSA-65 with `autentico init --signing-algorithm ML-DSA-65`. This choice is fixed when creating `.env`; changing algorithms on existing installations is unsupported. Most third-party OIDC libraries cannot verify these tokens. Autentico’s ForwardAuth, introspection, UserInfo and embedded UIs continue working. ML-DSA-only installations are not OIDC-conformant because OIDC requires RS256. Refresh tokens remain HS256.
 
 ### Why RS256 over HS256
 

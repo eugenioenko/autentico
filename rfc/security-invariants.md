@@ -194,3 +194,30 @@ Password display is an explicit, per-field UI choice. Server pages progressively
 ## Personal TOTP removal (#622)
 
 The Account UI sends `current_password` and a separate six-digit `code` when disabling TOTP. The existing API requires both for accounts with a local password; passwordless accounts need only the code. RFC 6238 §5.2 replay protection applies across setup, login and removal, so the UI asks for a fresh code and explains waiting after a previous use. Closing or canceling the form clears both credentials and its error. Removal revokes sessions and does not change global MFA policy. An isolated Playwright test enrolls and removes TOTP through the real account UI and HTTP APIs, including missing password, invalid/reused codes, cancellation and subsequent password-only login.
+
+## JWT signing algorithm
+
+Exactly one signing algorithm is selected when creating the installation with
+`init`: RS256 (default) or ML-DSA-65. Changing an existing installation is
+unsupported. New auto-setup configuration rejects conflicting explicit signing
+flags and `AUTENTICO_JWT_SIGNING_ALG` before writing the env file or opening the
+DB; matching values and CLI case normalization are allowed. Auto-setup does not
+overwrite the process environment to resolve conflicts.
+Access-token verification uses both `WithValidMethods` and an
+explicit key-function algorithm check (RFC 8725 §3.1). ID-token hints accept only
+the active algorithm, while still permitting expired hints for logout.
+A valid recognized RSA or ML-DSA-65 key of the other supported algorithm causes
+startup to fail before opening the DB. Unknown PEM types use the undecodable-key
+ephemeral fallback.
+Missing/undecodable keys retain the ephemeral fallback for the chosen algorithm.
+
+ML-DSA uses pure mode, empty context and hedged signing (FIPS 204 §§5.2–5.3,
+RFC 9964 §5). The internal private-key format is base64 of PEM type
+`ML-DSA-65 SEED` with exactly 32 seed bytes; this is not PKCS#8. Seeds and expanded
+private keys must never be logged. Public JWKS uses AKP, ML-DSA-65 and base64url
+`pub` (RFC 9964 §§3,5), never `priv`. Refresh-token HS256 is unchanged.
+
+ID-token `at_hash` retains half SHA-256 for RS256 and uses the first 32 bytes of
+64-byte SHAKE256 output for ML-DSA-65, following the OpenID Connect Token Hash
+Algorithm Implementer's Guide 1.0 draft 00 §2 (Table 1). The claim is omitted
+when no access token is supplied; this hash does not prehash the ML-DSA JWS.
