@@ -9,7 +9,7 @@ description: The fields that make up a user record in Autentico.
 |---|---|---|
 | `id` | UUID string | Unique user identifier — used as the `sub` claim in tokens |
 | `username` | string | Login name; must be unique; length controlled by validation settings |
-| `password` | string | bcrypt hash of the password; never stored in plaintext |
+| `password` | string | bcrypt or Argon2id hash of the password; never stored in plaintext |
 | `email` | string | Optional email address; required if `validation_email_required` is `true` |
 | `role` | string | `user` or `admin` |
 | `created_at` | timestamp | When the account was created |

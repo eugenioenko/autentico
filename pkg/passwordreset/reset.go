@@ -7,8 +7,8 @@ import (
 	"errors"
 	"time"
 
+	"github.com/eugenioenko/autentico/pkg/credentialhash"
 	"github.com/eugenioenko/autentico/pkg/db"
-	"golang.org/x/crypto/bcrypt"
 )
 
 var errResetUnavailable = errors.New("password reset token is unavailable")
@@ -16,7 +16,7 @@ var errResetUnavailable = errors.New("password reset token is unavailable")
 // resetPassword commits token consumption, password replacement and session
 // invalidation together. Hashing happens before reserving the writer connection.
 func resetPassword(ctx context.Context, tokenHash, password string) error {
-	hashed, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
+	hashed, err := credentialhash.Hash(password)
 	if err != nil {
 		return err
 	}
@@ -48,7 +48,7 @@ func resetPassword(ctx context.Context, tokenHash, password string) error {
 		return errResetUnavailable
 	}
 	result, err := tx.Exec(`UPDATE users SET password = ?, updated_at = CURRENT_TIMESTAMP
-		WHERE id = ? AND deactivated_at IS NULL`, string(hashed), userID)
+		WHERE id = ? AND deactivated_at IS NULL`, hashed, userID)
 	if err != nil {
 		return err
 	}

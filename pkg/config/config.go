@@ -22,14 +22,21 @@ const (
 	SigningAlgMLDSA65 = "ML-DSA-65"
 )
 
+// Supported credential hashing algorithms for new passwords and client secrets.
+const (
+	CredentialHashBcrypt   = "bcrypt"
+	CredentialHashArgon2id = "argon2id"
+)
+
 // BootstrapConfig holds immutable infrastructure settings loaded from environment
 // variables at startup. AppDomain, AppHost, AppPort, and AppAuthIssuer are derived
 // from AppURL and AppOAuthPath — they are not read from env vars directly.
 type BootstrapConfig struct {
-	JwtSigningAlg string
-	DbFilePath    string
-	AppURL        string // AUTENTICO_APP_URL
-	AppOAuthPath  string // AUTENTICO_APP_OAUTH_PATH
+	JwtSigningAlg     string
+	CredentialHashAlg string // AUTENTICO_CREDENTIAL_HASH_ALG; verification always supports both formats.
+	DbFilePath        string
+	AppURL            string // AUTENTICO_APP_URL
+	AppOAuthPath      string // AUTENTICO_APP_OAUTH_PATH
 	// Derived from AppURL — not set by env vars
 	AppDomain     string
 	AppHost       string
@@ -277,6 +284,7 @@ var (
 		AuthForwardAuthCookiePrefix:       "autentico_fa_",
 		AuthJwkCertKeyID:                  "autentico-key-1",
 		JwtSigningAlg:                     SigningAlgRS256,
+		CredentialHashAlg:                 CredentialHashBcrypt,
 		AuthRefreshTokenCookieName:        "autentico_refresh_token",
 		AuthRefreshTokenCookieOnly:        false,
 		AuthIdpSessionCookieName:          "autentico_idp_session",
@@ -326,6 +334,14 @@ func InitBootstrap(envFiles ...string) error {
 	if alg != SigningAlgRS256 && alg != SigningAlgMLDSA65 {
 		return fmt.Errorf("invalid AUTENTICO_JWT_SIGNING_ALG %q: must be RS256 or ML-DSA-65", alg)
 	}
+	// Credential hashing §1: reject invalid selections before opening the database.
+	credentialAlg, present := os.LookupEnv("AUTENTICO_CREDENTIAL_HASH_ALG")
+	if !present {
+		credentialAlg = CredentialHashBcrypt
+	}
+	if credentialAlg != CredentialHashBcrypt && credentialAlg != CredentialHashArgon2id {
+		return fmt.Errorf("invalid AUTENTICO_CREDENTIAL_HASH_ALG %q: must be bcrypt or argon2id", credentialAlg)
+	}
 	trustedProxies, err := parseTrustedProxies(getEnv("AUTENTICO_TRUSTED_PROXIES", ""))
 	if err != nil {
 		return err
@@ -372,6 +388,7 @@ func InitBootstrap(envFiles ...string) error {
 		AuthPasskeyRegistrationCookieName: getEnv("AUTENTICO_PASSKEY_REGISTRATION_COOKIE_NAME", "autentico_passkey_registration"),
 		AuthForwardAuthCookiePrefix:       getEnv("AUTENTICO_FORWARD_AUTH_COOKIE_PREFIX", "autentico_fa_"),
 		JwtSigningAlg:                     alg,
+		CredentialHashAlg:                 credentialAlg,
 		PrivateKeyBase64:                  getEnv("AUTENTICO_PRIVATE_KEY", ""),
 		TotpEncryptionKey:                 getEnv("AUTENTICO_TOTP_ENCRYPTION_KEY", ""),
 		AuthJwkCertKeyID:                  getEnv("AUTENTICO_JWK_CERT_KEY_ID", "autentico-key-1"),

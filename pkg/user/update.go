@@ -6,8 +6,8 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/eugenioenko/autentico/pkg/credentialhash"
 	"github.com/eugenioenko/autentico/pkg/db"
-	"golang.org/x/crypto/bcrypt"
 )
 
 // UpdateUser applies explicit fields to a current account snapshot without restoring stale roles.
@@ -15,11 +15,11 @@ func UpdateUser(id string, req UserUpdateRequest) error {
 	// Hash before taking the writer; omitted fields are read only after it is held.
 	var passwordHash string
 	if req.Password != "" {
-		hashed, err := bcrypt.GenerateFromPassword([]byte(req.Password), bcrypt.DefaultCost)
+		hashed, err := credentialhash.Hash(req.Password)
 		if err != nil {
 			return fmt.Errorf("failed to hash password: %w", err)
 		}
-		passwordHash = string(hashed)
+		passwordHash = hashed
 	}
 	return mutateUser(id, req.Role != "" && req.Role != "admin", func(tx *sql.Tx) error {
 		usr, err := scanUser(tx.QueryRow(`SELECT `+userSelectColumns+` FROM users WHERE id = ? AND deactivated_at IS NULL`, id))

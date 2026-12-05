@@ -221,3 +221,17 @@ ID-token `at_hash` retains half SHA-256 for RS256 and uses the first 32 bytes of
 64-byte SHAKE256 output for ML-DSA-65, following the OpenID Connect Token Hash
 Algorithm Implementer's Guide 1.0 draft 00 §2 (Table 1). The claim is omitted
 when no access token is supplied; this hash does not prehash the ML-DSA JWS.
+
+
+## Credential hashing
+
+One bootstrap selector, `AUTENTICO_CREDENTIAL_HASH_ALG`, controls new user
+passwords and confidential-client secrets; bcrypt stays the default. Verification
+selects the algorithm from the stored format, independent of the write policy.
+No login rehashing, bulk migration, session invalidation or password reset occurs
+when the setting changes. Older binaries cannot verify Argon2id credentials.
+Argon2id uses a fixed OWASP profile with bounded concurrency, strict PHC parsing
+and constant-time tag comparison. Password checks retain lockout and transactional
+credential freshness checks. Unknown usernames perform dummy work using the
+selected algorithm; mixed hash formats/costs may have different latencies.
+See [credential hashing](credential-hashing.md) for the format, limits and rollout.
