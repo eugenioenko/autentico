@@ -154,7 +154,6 @@ const PasskeyCard: React.FC = () => {
                 </div>
                 <div className="flex flex-shrink-0 gap-2">
                   <Button
-                    variant="ghost"
                     onClick={() => {
                       setRenameID(pk.id);
                       setRenameName(pk.name);
