@@ -1,6 +1,26 @@
 @import "./theme.css";
 @import "tailwindcss";
 
+/* Fast transitions finish without flashing a spinner. This never delays content. */
+.loading-indicator {
+  animation: loading-reveal 120ms ease-out 250ms both;
+}
+
+@keyframes loading-reveal {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .loading-indicator {
+    animation-duration: 0s;
+  }
+
+  .loading-indicator > div {
+    animation: none;
+  }
+}
+
 @theme inline {
   --radius-brand: var(--radius);
   --color-theme-bg: var(--color-bg);

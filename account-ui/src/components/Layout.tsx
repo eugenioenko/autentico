@@ -4,7 +4,7 @@ import { useAuth, RequireAuth } from 'oidc-js-react';
 import { IconMenu2 } from '@tabler/icons-react';
 import Sidebar from './Sidebar';
 import AppHeader from './AppHeader';
-import Spinner from './Spinner';
+import LoadingState from './LoadingState';
 
 const Dashboard = React.lazy(() => import('../pages/Dashboard'));
 const ProfilePage = React.lazy(() => import('../pages/Profile'));
@@ -31,7 +31,7 @@ const Layout: React.FC = () => {
   const pageTitle = pageTitles[location.pathname] ?? 'Account';
 
   return (
-    <RequireAuth fallback={<div className="min-h-dvh flex items-center justify-center bg-theme-bg"><Spinner /></div>}>
+    <RequireAuth fallback={<LoadingState fullScreen />}>
     <div className="min-h-dvh flex flex-col md:flex-row">
       {mobileMenuOpen && (
         <div
@@ -55,13 +55,7 @@ const Layout: React.FC = () => {
         />
 
         <div className="p-5 md:p-8 max-w-3xl">
-          <Suspense
-            fallback={
-              <div className="flex justify-center pt-16">
-                <div className="w-6 h-6 border-2 border-theme-fg/20 border-t-theme-fg rounded-full animate-spin" />
-              </div>
-            }
-          >
+          <Suspense fallback={<LoadingState />}>
             <Routes>
               <Route path="/" element={<Dashboard />} />
               <Route path="/profile" element={<ProfilePage />} />
