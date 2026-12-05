@@ -9,6 +9,7 @@ import Button from './Button';
 import Alert from './Alert';
 import StatusDot from './StatusDot';
 import PasswordPrompt from './PasswordPrompt';
+import Modal from './Modal';
 
 const PasskeyCard: React.FC = () => {
   const { data: passkeys, refetch } = useQuery({
@@ -21,6 +22,27 @@ const PasskeyCard: React.FC = () => {
   const [isAdding, setIsAdding] = useState(false);
   const [showAddPrompt, setShowAddPrompt] = useState(false);
   const [showDeletePrompt, setShowDeletePrompt] = useState<string | null>(null);
+  const [renameID, setRenameID] = useState<string | null>(null);
+  const [renameName, setRenameName] = useState('');
+  const [renameError, setRenameError] = useState('');
+  const [isRenaming, setIsRenaming] = useState(false);
+
+  const handleRename = async (e: React.FormEvent) => {
+    e.preventDefault();
+    // Issue #631: display labels must contain a name after trimming whitespace.
+    if (!renameID || !renameName.trim() || isRenaming) return;
+    setRenameError('');
+    setIsRenaming(true);
+    try {
+      await api.patch(`/passkeys/${encodeURIComponent(renameID)}`, { name: renameName.trim() });
+      setRenameID(null);
+      refetch();
+    } catch (err: unknown) {
+      setRenameError(extractError(err, 'Failed to rename passkey.'));
+    } finally {
+      setIsRenaming(false);
+    }
+  };
 
   const handleAdd = async (password: string) => {
     setAddError('');
@@ -58,6 +80,34 @@ const PasskeyCard: React.FC = () => {
 
   return (
     <>
+      {renameID && (
+        <Modal title="Rename Passkey" onClose={() => { if (!isRenaming) setRenameID(null); }}>
+          <form onSubmit={handleRename} className="space-y-4">
+            <div>
+              <label htmlFor="passkey-name">Passkey name</label>
+              <input
+                id="passkey-name"
+                type="text"
+                value={renameName}
+                onChange={(e) => setRenameName(e.target.value)}
+                maxLength={100}
+                required
+                autoFocus
+                disabled={isRenaming}
+              />
+            </div>
+            {renameError && <Alert type="danger" message={renameError} />}
+            <div className="flex justify-end gap-2">
+              <Button type="button" variant="ghost" disabled={isRenaming} onClick={() => setRenameID(null)}>
+                Cancel
+              </Button>
+              <Button type="submit" disabled={isRenaming || !renameName.trim()}>
+                {isRenaming ? 'Saving…' : 'Save'}
+              </Button>
+            </div>
+          </form>
+        </Modal>
+      )}
       {showAddPrompt && (
         <PasswordPrompt
           title="Add Passkey"
@@ -90,25 +140,33 @@ const PasskeyCard: React.FC = () => {
         {passkeys && passkeys.length > 0 ? (
           <div className="divide-y divide-theme-fg/10 mt-1">
             {passkeys.map((pk: { id: string; name: string; created_at: string }) => (
-              <div key={pk.id} className="py-3.5 flex items-center justify-between gap-4">
+              <div key={pk.id} className="py-3.5 flex flex-wrap items-center justify-between gap-4">
                 <div className="flex items-center gap-3 min-w-0">
                   <div className="w-8 h-8 rounded-full bg-theme-body flex items-center justify-center flex-shrink-0">
                     <IconKey size={14} className="text-theme-fg" />
                   </div>
-                  <div>
-                    <p className="text-sm font-semibold">{pk.name || 'Unnamed Passkey'}</p>
+                  <div className="min-w-0">
+                    <p className="text-sm font-semibold break-words">{pk.name || 'Unnamed Passkey'}</p>
                     <p className="text-xs text-theme-muted">
                       Added {new Date(pk.created_at).toLocaleDateString()}
                     </p>
                   </div>
                 </div>
-                <Button
-                  variant="danger"
-                  onClick={() => setShowDeletePrompt(pk.id)}
-                  className="flex-shrink-0"
-                >
-                  Remove
-                </Button>
+                <div className="flex flex-shrink-0 gap-2">
+                  <Button
+                    variant="ghost"
+                    onClick={() => {
+                      setRenameID(pk.id);
+                      setRenameName(pk.name);
+                      setRenameError('');
+                    }}
+                  >
+                    Rename
+                  </Button>
+                  <Button variant="danger" onClick={() => setShowDeletePrompt(pk.id)}>
+                    Remove
+                  </Button>
+                </div>
               </div>
             ))}
           </div>
