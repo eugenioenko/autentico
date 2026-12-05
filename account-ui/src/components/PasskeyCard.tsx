@@ -152,7 +152,7 @@ const PasskeyCard: React.FC = () => {
                     </p>
                   </div>
                 </div>
-                <div className="flex flex-shrink-0 gap-2">
+                <div className="flex flex-shrink-0 gap-3">
                   <Button variant="danger" onClick={() => setShowDeletePrompt(pk.id)}>
                     Remove
                   </Button>
