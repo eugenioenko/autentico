@@ -1,6 +1,6 @@
 import React from 'react';
 import { useAuth } from 'oidc-js-react';
-import Spinner from '../components/Spinner';
+import LoadingState from '../components/LoadingState';
 import Alert from '../components/Alert';
 
 const Callback: React.FC = () => {
@@ -9,11 +9,7 @@ const Callback: React.FC = () => {
   if (error) {
     // If onError already triggered a retry redirect, show spinner instead of error
     if (sessionStorage.getItem('oidc_retry')) {
-      return (
-        <div className="min-h-dvh flex items-center justify-center bg-theme-accent-bg">
-          <Spinner />
-        </div>
-      );
+      return <LoadingState fullScreen />;
     }
     return (
       <div className="min-h-dvh flex items-center justify-center bg-theme-body p-4">
@@ -30,11 +26,7 @@ const Callback: React.FC = () => {
     );
   }
 
-  return (
-    <div className="min-h-dvh flex items-center justify-center bg-theme-accent-bg">
-      <Spinner />
-    </div>
-  );
+  return <LoadingState fullScreen />;
 };
 
 export default Callback;
