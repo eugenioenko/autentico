@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 
-import Spinner from '../components/Spinner';
+import LoadingState from '../components/LoadingState';
 
 export interface Settings {
   theme_logo_url: string;
@@ -78,7 +78,7 @@ export const SettingsProvider: React.FC<{ children: ReactNode }> = ({ children }
 
   if (loadFailed) return <div role="alert">Could not load account settings. <button onClick={() => window.location.reload()}>Retry</button></div>;
   // Mount the OIDC provider only after the server supplies its issuer path.
-  if (!settings) return <Spinner />;
+  if (!settings) return <LoadingState fullScreen />;
   return <SettingsContext.Provider value={settings}>{children}</SettingsContext.Provider>;
 };
 

@@ -9,7 +9,7 @@ import Layout from './components/Layout';
 import Callback from './pages/Callback';
 import Device from './pages/Device';
 import { RequireAuth } from 'oidc-js-react';
-import Spinner from './components/Spinner';
+import LoadingState from './components/LoadingState';
 
 const queryClient = new QueryClient({
   defaultOptions: { queries: { retry: 1 } },
@@ -70,7 +70,7 @@ function InviteSignup() {
       prompt: 'create', invite_id: new URLSearchParams(window.location.search).get('id') ?? '',
     } });
   }, [actions, isLoading]);
-  return error ? <p role="alert">{error.message}</p> : <Spinner />;
+  return error ? <p role="alert">{error.message}</p> : <LoadingState fullScreen />;
 }
 
 function App() {
@@ -83,12 +83,12 @@ function App() {
               <Route path="/invite" element={<InviteSignup />} />
               <Route path="/callback" element={<Callback />} />
               <Route path="/device/:code" element={
-                <RequireAuth fallback={<div className="min-h-dvh flex items-center justify-center bg-theme-bg"><Spinner /></div>}>
+                <RequireAuth fallback={<LoadingState fullScreen />}>
                   <Device />
                 </RequireAuth>
               } />
               <Route path="/device" element={
-                <RequireAuth fallback={<div className="min-h-dvh flex items-center justify-center bg-theme-bg"><Spinner /></div>}>
+                <RequireAuth fallback={<LoadingState fullScreen />}>
                   <Device />
                 </RequireAuth>
               } />
