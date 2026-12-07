@@ -57,7 +57,7 @@ curl -X PUT https://auth.example.com/admin/api/settings \
   -d '{"auth_mode": "password_and_passkey", "passkey_rp_name": "My Company"}'
 ```
 
-The login page will show the passkey option automatically once this is set.
+The login page will show the passkey option automatically once this is set. When `auth_mode` is `passkey_only`, pressing Enter in the username field starts the same authentication flow as **Sign in with passkey**, using the configured `passkey_login_mode`.
 
 ## Login modes
 

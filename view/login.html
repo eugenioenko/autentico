@@ -151,13 +151,18 @@
         if (available) { startDiscoverableLogin('conditional'); }
       });
     }
+    {{end}}
     var form = document.querySelector('form.auth-card');
     if (form) {
-      form.addEventListener('submit', function() {
+      form.addEventListener('submit', function(event) {
         if (passkeyAbortController) { passkeyAbortController.abort(); }
+        {{if eq .AuthMode "passkey_only"}}
+        // Local auth-mode policy (#637): Enter uses the same ceremony as the passkey button.
+        event.preventDefault();
+        btn.click();
+        {{end}}
       });
     }
-    {{end}}
   })();
 </script>
 {{end}}

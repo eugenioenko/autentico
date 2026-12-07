@@ -456,7 +456,7 @@ Auténtico's `auth_mode` setting controls which credential types are accepted. I
 | ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `password`             | Standard username + password. MFA is applied on top if `mfa_enabled` is true.                                                                                                 |
 | `password_and_passkey` | Users can authenticate with either password or a registered passkey. Password flow optionally includes MFA.                                                                   |
-| `passkey_only`         | Password authentication is disabled. Users authenticate exclusively with passkeys. New users can sign up when self-signup is enabled. |
+| `passkey_only`         | Password authentication is disabled. Users authenticate exclusively with passkeys; Enter in the username field starts passkey login. New users can sign up when self-signup is enabled. |
 
 ---
 
