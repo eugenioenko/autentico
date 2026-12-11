@@ -60,7 +60,7 @@ ID tokens carry a `sid` claim. Store it with your session; the Logout Token carr
 - For browser logins, `sid` is different for each client, so clients cannot correlate a user across applications, and it stays the same across refresh-token rotations.
 - For the password grant, `sid` identifies the OAuth session and changes on each refresh. Keep the value from the latest ID token.
 - When a Logout Token has no `sid`, end **every** session matching both its `iss` and `sub`.
-- Update the stored `sid` whenever you receive a new ID token. Sessions created before an upgrade to a version with back-channel logout, or before the CSRF secret key (`AUTENTICO_CSRF_SECRET_KEY`) is rotated, hold a `sid` that later Logout Tokens will not match until the client refreshes or the user signs in again.
+- Update the stored `sid` whenever you receive a new ID token. Browser-login sessions created before an upgrade to a version with back-channel logout, or before the CSRF secret key (`AUTENTICO_CSRF_SECRET_KEY`) is rotated, hold a `sid` that later Logout Tokens will not match until the client refreshes or the user signs in again. Password-grant `sid` values are not affected by either.
 
 ## When tokens are sent
 
@@ -71,7 +71,7 @@ ID tokens carry a `sid` claim. Store it with your session; the Logout Token carr
 | Admin deactivates or deletes a user, or revokes all of their sessions; password reset; TOTP removal | `sub` only, one per client |
 | User signs out other sessions or changes their password | `sub` + `sid` for the other browser sessions only |
 
-Clients with `backchannel_logout_session_required: true` never receive a `sub`-only token; they get one `sub` + `sid` token per session instead. Password-grant sessions are notified with their own `sid` in that case, and on "sign out other sessions".
+Clients with `backchannel_logout_session_required: true` never receive a `sub`-only token; they get one `sub` + `sid` token per session instead. Password-grant sessions are notified with their own `sid` in that case, and on "sign out other sessions"; only the `sid` from the latest refresh is sent.
 
 Deactivating a single OAuth session from the admin API (`DELETE /admin/api/sessions/{id}`) does not send a Logout Token.
 

@@ -1,12 +1,15 @@
 package backchannel
 
 import (
+	"bufio"
 	"database/sql"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -196,6 +199,24 @@ func TestForUserTx_KeepsCurrentSession(t *testing.T) {
 	})
 }
 
+func TestForUserTx_SkipsRotatedSessions(t *testing.T) {
+	testutils.WithTestDB(t)
+	testutils.InsertTestUser(t, "user-1")
+	insertBackchannelClient(t, "rp-a", "https://a.example/logout", true)
+	insertLogin(t, "s-old", "user-1", "", "rp-a")
+	insertLogin(t, "s-new", "user-1", "", "rp-a")
+	_, err := db.GetDB().Exec(`UPDATE tokens SET revoked_at = CURRENT_TIMESTAMP WHERE id = 'tok-s-old'`)
+	require.NoError(t, err)
+
+	withTx(t, func(tx *sql.Tx) {
+		targets, err := ForUserTx(tx, "user-1", "")
+		require.NoError(t, err)
+		assert.Equal(t, []Target{
+			{ClientID: "rp-a", URI: "https://a.example/logout", Subject: "user-1", SessionID: "s-new"},
+		}, targets)
+	})
+}
+
 type recorder struct {
 	mu       sync.Mutex
 	requests []*http.Request
@@ -212,6 +233,20 @@ func (r *recorder) handler(status int) http.HandlerFunc {
 		r.mu.Unlock()
 		w.WriteHeader(status)
 	}
+}
+
+func auditReasons(t *testing.T, clientID string) []string {
+	t.Helper()
+	rows, err := db.GetDB().Query(`SELECT detail FROM audit_logs WHERE event = 'backchannel_logout_failed' AND target_id = ?`, clientID)
+	require.NoError(t, err)
+	defer func() { _ = rows.Close() }()
+	var out []string
+	for rows.Next() {
+		var d string
+		require.NoError(t, rows.Scan(&d))
+		out = append(out, d)
+	}
+	return out
 }
 
 func auditCount(t *testing.T, clientID string) int {
@@ -302,4 +337,74 @@ func TestNotify_UnreachableIsAudited(t *testing.T) {
 	Wait()
 
 	assert.Equal(t, 1, auditCount(t, "rp-a"))
+}
+
+func TestNotify_CapsConcurrency(t *testing.T) {
+	testutils.WithTestDB(t)
+	enableAudit(t)
+	var active, peak, total atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		n := active.Add(1)
+		for {
+			p := peak.Load()
+			if n <= p || peak.CompareAndSwap(p, n) {
+				break
+			}
+		}
+		time.Sleep(30 * time.Millisecond)
+		active.Add(-1)
+		total.Add(1)
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer srv.Close()
+
+	targets := make([]Target, 3*maxConcurrent)
+	for i := range targets {
+		targets[i] = Target{ClientID: "rp-a", URI: srv.URL, Subject: "user-1"}
+	}
+	Notify(targets)
+	Wait()
+
+	assert.EqualValues(t, len(targets), total.Load())
+	assert.LessOrEqual(t, peak.Load(), int32(maxConcurrent))
+}
+
+func TestNotify_FailureReasonOmitsResponseContent(t *testing.T) {
+	testutils.WithTestDB(t)
+	enableAudit(t)
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	require.NoError(t, err)
+	defer func() { _ = ln.Close() }()
+	go func() {
+		conn, err := ln.Accept()
+		if err != nil {
+			return
+		}
+		defer func() { _ = conn.Close() }()
+		_, _ = http.ReadRequest(bufio.NewReader(conn))
+		_, _ = conn.Write([]byte("HTTP/1.1 SECRET-MARKER OK\r\n\r\n"))
+	}()
+
+	Notify([]Target{{ClientID: "rp-a", URI: "http://" + ln.Addr().String(), Subject: "user-1"}})
+	Wait()
+
+	reasons := auditReasons(t, "rp-a")
+	require.Len(t, reasons, 1)
+	assert.NotContains(t, reasons[0], "SECRET-MARKER")
+	assert.Contains(t, reasons[0], "request failed")
+}
+
+func TestNotify_UnreachableReasonIsCategorized(t *testing.T) {
+	testutils.WithTestDB(t)
+	enableAudit(t)
+	srv := httptest.NewServer(http.NotFoundHandler())
+	addr := srv.URL
+	srv.Close()
+
+	Notify([]Target{{ClientID: "rp-a", URI: addr, Subject: "user-1"}})
+	Wait()
+
+	reasons := auditReasons(t, "rp-a")
+	require.Len(t, reasons, 1)
+	assert.Contains(t, reasons[0], "connection refused")
 }

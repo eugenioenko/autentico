@@ -11,6 +11,7 @@ const (
 	// Back-Channel Logout 1.0 §4: short expiration, preferably at most two minutes.
 	tokenLifetime  = 2 * time.Minute
 	requestTimeout = 5 * time.Second
+	maxConcurrent  = 8
 )
 
 // Target is one Logout Token delivery to one RP. An empty SessionID asks the

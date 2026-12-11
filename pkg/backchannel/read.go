@@ -8,12 +8,15 @@ import (
 
 // Back-Channel Logout 1.0 §2.3: the OP tracks which RPs are logged in. Each
 // OAuth session row is joined to its token for the client that holds it.
+// Refresh leaves the previous session row active but revokes its token, so
+// revoked rows are skipped: they name a sid the RP has already replaced.
+// Callers collect targets before revoking anything in the same transaction.
 const targetSelect = `SELECT DISTINCT c.client_id, c.backchannel_logout_uri,
 	c.backchannel_logout_session_required, COALESCE(s.user_id, ''), COALESCE(s.idp_session_id, ''), s.id
 FROM sessions s
 JOIN tokens t ON t.access_token_hash = s.access_token_hash
 JOIN clients c ON c.client_id = t.client_id
-WHERE s.deactivated_at IS NULL AND c.is_active = 1 AND c.backchannel_logout_uri <> ''`
+WHERE s.deactivated_at IS NULL AND t.revoked_at IS NULL AND c.is_active = 1 AND c.backchannel_logout_uri <> ''`
 
 type row struct {
 	clientID, uri        string

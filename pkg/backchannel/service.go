@@ -1,14 +1,17 @@
 package backchannel
 
 import (
+	"crypto/tls"
 	"errors"
 	"fmt"
 	"io"
 	"log/slog"
+	"net"
 	"net/http"
 	"net/url"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 
 	"github.com/golang-jwt/jwt/v5"
@@ -30,6 +33,8 @@ var httpClient = &http.Client{
 }
 
 var inflight sync.WaitGroup
+
+var slots = make(chan struct{}, maxConcurrent)
 
 // NewLogoutToken builds and signs a Logout Token per Back-Channel Logout 1.0 §2.4.
 func NewLogoutToken(t Target, now time.Time) (string, error) {
@@ -60,14 +65,26 @@ func NewLogoutToken(t Target, now time.Time) (string, error) {
 // Notify delivers Logout Tokens in the background. Call it only after the
 // revoking transaction commits; a failed delivery never blocks logout.
 func Notify(targets []Target) {
-	// Back-Channel Logout 1.0 §2.3: OPs are encouraged to send logout requests in parallel.
-	for _, t := range targets {
-		inflight.Add(1)
-		go func(t Target) {
-			defer inflight.Done()
-			deliver(t)
-		}(t)
+	if len(targets) == 0 {
+		return
 	}
+	inflight.Add(1)
+	go func() {
+		defer inflight.Done()
+		// Back-Channel Logout 1.0 §2.3: OPs are encouraged to send logout requests
+		// in parallel; concurrency is capped process-wide by slots.
+		for _, t := range targets {
+			slots <- struct{}{}
+			inflight.Add(1)
+			go func(t Target) {
+				defer func() {
+					<-slots
+					inflight.Done()
+				}()
+				deliver(t)
+			}(t)
+		}
+	}()
 }
 
 // Wait blocks until in-flight deliveries finish. Each is bounded by requestTimeout.
@@ -102,14 +119,7 @@ func send(t Target) error {
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	resp, err := httpClient.Do(req)
 	if err != nil {
-		var urlErr *url.Error
-		if errors.As(err, &urlErr) {
-			if urlErr.Timeout() {
-				return errors.New("request timed out")
-			}
-			return fmt.Errorf("request failed: %v", urlErr.Err)
-		}
-		return errors.New("request failed")
+		return errors.New(failureReason(err))
 	}
 	defer func() { _ = resp.Body.Close() }()
 	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 64<<10))
@@ -118,4 +128,27 @@ func send(t Target) error {
 		return fmt.Errorf("unexpected status %d", resp.StatusCode)
 	}
 	return nil
+}
+
+// failureReason maps transport errors to fixed categories: their text can
+// quote response bytes or certificate details sent by the RP.
+func failureReason(err error) string {
+	var netErr net.Error
+	if errors.As(err, &netErr) && netErr.Timeout() {
+		return "request timed out"
+	}
+	var dnsErr *net.DNSError
+	if errors.As(err, &dnsErr) {
+		return "dns lookup failed"
+	}
+	if errors.Is(err, syscall.ECONNREFUSED) {
+		return "connection refused"
+	}
+	var certErr *tls.CertificateVerificationError
+	var recordErr tls.RecordHeaderError
+	var alertErr tls.AlertError
+	if errors.As(err, &certErr) || errors.As(err, &recordErr) || errors.As(err, &alertErr) {
+		return "tls handshake failed"
+	}
+	return "request failed"
 }
