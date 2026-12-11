@@ -49,6 +49,7 @@ type Client struct {
 	ClientURI                   string  `db:"client_uri"`
 	ShowInAccount               bool    `db:"show_in_account"`
 	RestrictAccess              bool    `db:"restrict_access"`
+
 	// OIDC Back-Channel Logout 1.0 §2.2: empty means back-channel logout is disabled.
 	BackchannelLogoutURI             string `db:"backchannel_logout_uri"`
 	BackchannelLogoutSessionRequired bool   `db:"backchannel_logout_session_required"`
@@ -84,6 +85,7 @@ type ClientCreateRequest struct {
 	RestrictAccess bool     `json:"restrict_access,omitempty"`
 	AllowedGroups  []string `json:"allowed_groups,omitempty"`
 	AllowedUsers   []string `json:"allowed_users,omitempty"`
+
 	// OIDC Back-Channel Logout 1.0 §2.2: registration metadata.
 	BackchannelLogoutURI             string `json:"backchannel_logout_uri,omitempty"`
 	BackchannelLogoutSessionRequired bool   `json:"backchannel_logout_session_required,omitempty"`
@@ -130,15 +132,16 @@ type ClientUpdateRequest struct {
 	SsoSessionIdleTimeout       Optional[string] `json:"sso_session_idle_timeout,omitzero"`
 	TrustDeviceEnabled          Optional[bool]   `json:"trust_device_enabled,omitzero"`
 	TrustDeviceExpiration       Optional[string] `json:"trust_device_expiration,omitzero"`
-	ConsentRequired             *bool            `json:"consent_required,omitempty"`
-	Description                 *string          `json:"description,omitempty"`
-	LogoURI                     *string          `json:"logo_uri,omitempty"`
-	ClientURI                   *string          `json:"client_uri,omitempty"`
-	ShowInAccount               *bool            `json:"show_in_account,omitempty"`
+	ConsentRequired             *bool    `json:"consent_required,omitempty"`
+	Description                 *string  `json:"description,omitempty"`
+	LogoURI                     *string  `json:"logo_uri,omitempty"`
+	ClientURI                   *string  `json:"client_uri,omitempty"`
+	ShowInAccount               *bool    `json:"show_in_account,omitempty"`
 	// Access restriction: omitted fields are unchanged; an empty list clears it.
 	RestrictAccess *bool     `json:"restrict_access,omitempty"`
 	AllowedGroups  *[]string `json:"allowed_groups,omitempty"`
 	AllowedUsers   *[]string `json:"allowed_users,omitempty"`
+
 	// OIDC Back-Channel Logout 1.0 §2.2: omitted is unchanged; an empty URI disables it.
 	BackchannelLogoutURI             *string `json:"backchannel_logout_uri,omitempty"`
 	BackchannelLogoutSessionRequired *bool   `json:"backchannel_logout_session_required,omitempty"`
@@ -172,6 +175,7 @@ type ClientResponse struct {
 	RestrictAccess          bool     `json:"restrict_access"`
 	AllowedGroups           []string `json:"allowed_groups"`
 	AllowedUsers            []string `json:"allowed_users"`
+
 	// OIDC Back-Channel Logout 1.0 §2.2: registered back-channel logout metadata.
 	BackchannelLogoutURI             string `json:"backchannel_logout_uri,omitempty"`
 	BackchannelLogoutSessionRequired bool   `json:"backchannel_logout_session_required"`
@@ -206,6 +210,7 @@ type ClientInfoResponse struct {
 	RestrictAccess              bool     `json:"restrict_access"`
 	AllowedGroups               []string `json:"allowed_groups"`
 	AllowedUsers                []string `json:"allowed_users"`
+
 	// OIDC Back-Channel Logout 1.0 §2.2: registered back-channel logout metadata.
 	BackchannelLogoutURI             string `json:"backchannel_logout_uri"`
 	BackchannelLogoutSessionRequired bool   `json:"backchannel_logout_session_required"`
@@ -245,31 +250,32 @@ func (c *Client) GetResponseTypes() []string {
 // ToInfoResponse converts a Client to a ClientInfoResponse
 func (c *Client) ToInfoResponse() *ClientInfoResponse {
 	resp := &ClientInfoResponse{
-		ClientID:                         c.ClientID,
-		ClientName:                       c.ClientName,
-		ClientType:                       c.ClientType,
-		RedirectURIs:                     c.GetRedirectURIs(),
-		PostLogoutRedirectURIs:           c.GetPostLogoutRedirectURIs(),
-		GrantTypes:                       c.GetGrantTypes(),
-		ResponseTypes:                    c.GetResponseTypes(),
-		Scopes:                           c.Scopes,
-		TokenEndpointAuthMethod:          c.effectiveTokenEndpointAuthMethod(),
-		IsActive:                         c.IsActive,
-		AccessTokenExpiration:            c.AccessTokenExpiration,
-		RefreshTokenExpiration:           c.RefreshTokenExpiration,
-		AuthorizationCodeExpiration:      c.AuthorizationCodeExpiration,
-		AllowSelfSignup:                  c.AllowSelfSignup,
-		SsoSessionIdleTimeout:            c.SsoSessionIdleTimeout,
-		TrustDeviceEnabled:               c.TrustDeviceEnabled,
-		TrustDeviceExpiration:            c.TrustDeviceExpiration,
-		ConsentRequired:                  c.ConsentRequired,
-		Description:                      c.Description,
-		LogoURI:                          c.LogoURI,
-		ClientURI:                        c.ClientURI,
-		ShowInAccount:                    c.ShowInAccount,
-		RestrictAccess:                   c.RestrictAccess,
-		AllowedGroups:                    []string{},
-		AllowedUsers:                     []string{},
+		ClientID:                    c.ClientID,
+		ClientName:                  c.ClientName,
+		ClientType:                  c.ClientType,
+		RedirectURIs:                c.GetRedirectURIs(),
+		PostLogoutRedirectURIs:      c.GetPostLogoutRedirectURIs(),
+		GrantTypes:                  c.GetGrantTypes(),
+		ResponseTypes:               c.GetResponseTypes(),
+		Scopes:                      c.Scopes,
+		TokenEndpointAuthMethod:     c.effectiveTokenEndpointAuthMethod(),
+		IsActive:                    c.IsActive,
+		AccessTokenExpiration:       c.AccessTokenExpiration,
+		RefreshTokenExpiration:      c.RefreshTokenExpiration,
+		AuthorizationCodeExpiration: c.AuthorizationCodeExpiration,
+		AllowSelfSignup:             c.AllowSelfSignup,
+		SsoSessionIdleTimeout:       c.SsoSessionIdleTimeout,
+		TrustDeviceEnabled:          c.TrustDeviceEnabled,
+		TrustDeviceExpiration:       c.TrustDeviceExpiration,
+		ConsentRequired:             c.ConsentRequired,
+		Description:                 c.Description,
+		LogoURI:                     c.LogoURI,
+		ClientURI:                   c.ClientURI,
+		ShowInAccount:               c.ShowInAccount,
+		RestrictAccess:              c.RestrictAccess,
+		AllowedGroups:               []string{},
+		AllowedUsers:                []string{},
+
 		BackchannelLogoutURI:             c.BackchannelLogoutURI,
 		BackchannelLogoutSessionRequired: c.BackchannelLogoutSessionRequired,
 	}
