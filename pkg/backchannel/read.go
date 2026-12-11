@@ -9,7 +9,7 @@ import (
 // Back-Channel Logout 1.0 §2.3: the OP tracks which RPs are logged in. Each
 // OAuth session row is joined to its token for the client that holds it.
 const targetSelect = `SELECT DISTINCT c.client_id, c.backchannel_logout_uri,
-	c.backchannel_logout_session_required, COALESCE(s.user_id, ''), COALESCE(s.idp_session_id, '')
+	c.backchannel_logout_session_required, COALESCE(s.user_id, ''), COALESCE(s.idp_session_id, ''), s.id
 FROM sessions s
 JOIN tokens t ON t.access_token_hash = s.access_token_hash
 JOIN clients c ON c.client_id = t.client_id
@@ -19,6 +19,7 @@ type row struct {
 	clientID, uri        string
 	sessionRequired      bool
 	userID, idpSessionID string
+	sessionID            string
 }
 
 func queryRows(tx *sql.Tx, where string, args ...any) ([]row, error) {
@@ -30,7 +31,7 @@ func queryRows(tx *sql.Tx, where string, args ...any) ([]row, error) {
 	var out []row
 	for rows.Next() {
 		var r row
-		if err := rows.Scan(&r.clientID, &r.uri, &r.sessionRequired, &r.userID, &r.idpSessionID); err != nil {
+		if err := rows.Scan(&r.clientID, &r.uri, &r.sessionRequired, &r.userID, &r.idpSessionID, &r.sessionID); err != nil {
 			return nil, fmt.Errorf("backchannel: scan target: %w", err)
 		}
 		out = append(out, r)
@@ -58,8 +59,8 @@ func ForIdpSessionTx(tx *sql.Tx, idpSessionID string) ([]Target, error) {
 
 // ForUserTx lists the RPs to notify when a user's sessions are revoked. With
 // keepAccessTokenHash empty every session ends; otherwise that one session is
-// kept and only RP sessions with a sid are notified, so the RP does not end
-// the kept session too. Call it before the sessions are deactivated or deleted.
+// kept and only sid-scoped logouts are sent, so the RP does not end the kept
+// session too. Call it before the sessions are deactivated or deleted.
 func ForUserTx(tx *sql.Tx, userID, keepAccessTokenHash string) ([]Target, error) {
 	where := ` AND s.user_id = ?`
 	args := []any{userID}
@@ -86,11 +87,13 @@ func ForUserTx(tx *sql.Tx, userID, keepAccessTokenHash string) ([]Target, error)
 			out.add(Target{ClientID: r.clientID, URI: r.uri, Subject: userID})
 			continue
 		}
-		if r.idpSessionID == "" {
-			// Back-Channel Logout 1.0 §2.2: this RP requires sid, or the kept session forbids a sub-only logout.
-			continue
+		// Back-Channel Logout 1.0 §2.4: use the sid the RP received in its ID Token.
+		// Browser logins share a derived sid; other grants received the session row id.
+		sid := r.sessionID
+		if r.idpSessionID != "" {
+			sid = SessionID(r.idpSessionID, r.clientID)
 		}
-		out.add(Target{ClientID: r.clientID, URI: r.uri, Subject: userID, SessionID: SessionID(r.idpSessionID, r.clientID)})
+		out.add(Target{ClientID: r.clientID, URI: r.uri, Subject: userID, SessionID: sid})
 	}
 	return out.list, nil
 }

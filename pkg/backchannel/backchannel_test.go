@@ -169,6 +169,7 @@ func TestForUserTx_FullRevocation(t *testing.T) {
 		assert.ElementsMatch(t, []Target{
 			{ClientID: "rp-a", URI: "https://a.example/logout", Subject: "user-1"},
 			{ClientID: "rp-b", URI: "https://b.example/logout", Subject: "user-1", SessionID: SessionID("idp-1", "rp-b")},
+			{ClientID: "rp-b", URI: "https://b.example/logout", Subject: "user-1", SessionID: "s-b2"},
 		}, targets)
 	})
 }
@@ -190,6 +191,7 @@ func TestForUserTx_KeepsCurrentSession(t *testing.T) {
 		assert.ElementsMatch(t, []Target{
 			{ClientID: "rp-a", URI: "https://a.example/logout", Subject: "user-1", SessionID: SessionID("idp-other", "rp-a")},
 			{ClientID: "rp-b", URI: "https://b.example/logout", Subject: "user-1", SessionID: SessionID("idp-keep", "rp-b")},
+			{ClientID: "rp-a", URI: "https://a.example/logout", Subject: "user-1", SessionID: "s-ropc"},
 		}, targets)
 	})
 }

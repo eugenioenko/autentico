@@ -20,8 +20,8 @@ import (
 	"github.com/eugenioenko/autentico/pkg/admin"
 	"github.com/eugenioenko/autentico/pkg/appsettings"
 	"github.com/eugenioenko/autentico/pkg/audit"
-	"github.com/eugenioenko/autentico/pkg/backchannel"
 	"github.com/eugenioenko/autentico/pkg/authorize"
+	"github.com/eugenioenko/autentico/pkg/backchannel"
 	"github.com/eugenioenko/autentico/pkg/cleanup"
 	"github.com/eugenioenko/autentico/pkg/client"
 	"github.com/eugenioenko/autentico/pkg/config"
@@ -390,7 +390,9 @@ func runStart(c *cli.Context, federationLogin *federation.LoginHandler) error {
 
 	srv := newHTTPServer(":"+bs.AppListenPort, combinedMiddleware(mux))
 
+	shutdownDone := make(chan struct{})
 	go func() {
+		defer close(shutdownDone)
 		<-ctx.Done()
 		if err := srv.Shutdown(context.Background()); err != nil {
 			log.Printf("server shutdown error: %v", err)
@@ -400,6 +402,8 @@ func runStart(c *cli.Context, federationLogin *federation.LoginHandler) error {
 	if err := srv.ListenAndServe(); err != nil && err != http.ErrServerClosed {
 		return err
 	}
+	// Handlers queue Logout Tokens after commit; let them finish before draining.
+	<-shutdownDone
 	backchannel.Wait()
 	return nil
 }

@@ -9,7 +9,7 @@ Autentico implements the OpenID Provider side of [OpenID Connect Back-Channel Lo
 
 ## Enabling it for a client
 
-Set `backchannel_logout_uri` when creating or updating the client, from the admin UI (**Clients → Logout**) or the API:
+Set `backchannel_logout_uri` when creating or updating the client, from the API or the admin UI (open **Clients**, create or edit a client, and expand **Back-Channel Logout**):
 
 ```json
 {
@@ -51,15 +51,16 @@ The Logout Token is a JWT signed with the same key and algorithm as ID tokens (`
 }
 ```
 
-Validate it like an ID token: signature against the JWKS, `iss`, `aud`, `iat` and `exp`. Also check that `events` contains the back-channel logout member and that there is no `nonce`. Respond with `200 OK` (or `204 No Content`). Use `400 Bad Request` for invalid tokens.
+Validate it like an ID token: signature against the JWKS, `iss`, `aud`, `iat` and `exp`. Also check that `events` contains the back-channel logout member, that the token has a `sub`, a `sid` or both, and that there is no `nonce`. Respond with `200 OK` (or `204 No Content`). Use `400 Bad Request` for invalid tokens.
 
 ## Matching the session
 
-ID tokens from browser logins carry a `sid` claim. Store it with your session; the Logout Token carries the same value.
+ID tokens carry a `sid` claim. Store it with your session; the Logout Token carries the same value.
 
-- `sid` is different for each client, so clients cannot correlate a user across applications.
-- `sid` stays the same across refresh-token rotations for the same browser login.
-- When a Logout Token has no `sid`, end **every** session of that `sub` at your application.
+- For browser logins, `sid` is different for each client, so clients cannot correlate a user across applications, and it stays the same across refresh-token rotations.
+- For the password grant, `sid` identifies the OAuth session and changes on each refresh. Keep the value from the latest ID token.
+- When a Logout Token has no `sid`, end **every** session matching both its `iss` and `sub`.
+- Update the stored `sid` whenever you receive a new ID token. Sessions created before an upgrade to a version with back-channel logout, or before the CSRF secret key (`AUTENTICO_CSRF_SECRET_KEY`) is rotated, hold a `sid` that later Logout Tokens will not match until the client refreshes or the user signs in again.
 
 ## When tokens are sent
 
@@ -70,7 +71,9 @@ ID tokens from browser logins carry a `sid` claim. Store it with your session; t
 | Admin deactivates or deletes a user, or revokes all of their sessions; password reset; TOTP removal | `sub` only, one per client |
 | User signs out other sessions or changes their password | `sub` + `sid` for the other browser sessions only |
 
-Clients with `backchannel_logout_session_required: true` never receive a `sub`-only token; they get one `sub` + `sid` token per browser session instead. Sessions from the password grant have no `sid` and are covered only by `sub`-only tokens.
+Clients with `backchannel_logout_session_required: true` never receive a `sub`-only token; they get one `sub` + `sid` token per session instead. Password-grant sessions are notified with their own `sid` in that case, and on "sign out other sessions".
+
+Deactivating a single OAuth session from the admin API (`DELETE /admin/api/sessions/{id}`) does not send a Logout Token.
 
 <Aside type="note">
 Delivery is best effort. Each token is sent once, in the background, with a 5-second timeout, and redirects are not followed. Failures are recorded in the audit log as `backchannel_logout_failed`. Access and refresh tokens are revoked by Autentico regardless of delivery.

@@ -6,6 +6,7 @@ import type { ClientFormValues } from "./clientForm";
 
 export function validateBackchannelUri(value: string | undefined, clientType: string | undefined) {
   if (!value) return true;
+  if (/\s/.test(value)) return "Must not contain spaces";
   if (value.includes("#")) return "Must not include a fragment";
   let u: URL;
   try {

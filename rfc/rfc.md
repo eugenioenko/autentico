@@ -877,7 +877,7 @@ This is analogous to the existing "public endpoints by design" decision for intr
 |---------|---------|-------------|--------|
 | OPTIONAL | §2.1 | `backchannel_logout_supported` in discovery | ✅ Advertised `true` |
 | SHOULD | §2.1 | `backchannel_logout_session_supported` in discovery | ✅ Advertised `true` |
-| — | §2.1 | When `sid` is supported, it is also included in ID Tokens | ✅ ID tokens from browser logins carry `HMAC(idp_session_id, client_id)`, stable across refresh. Non-browser grants (ROPC) keep the per-session id and only receive `sub`-only Logout Tokens |
+| — | §2.1 | When `sid` is supported, it is also included in ID Tokens | ✅ ID tokens from browser logins carry `HMAC(idp_session_id, client_id)`, stable across refresh. Non-browser grants (ROPC) keep the OAuth session row id as `sid` (it changes on refresh); Logout Tokens for those sessions use that row id when `sid` is required or another session is kept, otherwise `sub` only |
 | MUST | §2.2 | `backchannel_logout_uri` is an absolute URI | ✅ Validated at registration and update |
 | MUST | §2.2 | Query component retained | ✅ The registered URI is used as-is; the token travels in the body |
 | MUST NOT | §2.2 | URI includes a fragment | ✅ Rejected with `invalid_client_metadata` |
@@ -895,7 +895,7 @@ This is analogous to the existing "public endpoints by design" decision for intr
 | — | §2.8 | Accept 200 and 204 as success | ✅ |
 | — | §4 | Short Logout Token expiry (at most two minutes encouraged) | ✅ 2 minutes |
 
-**Triggers:** every path that ends a browser login notifies RPs after its transaction commits: RP-initiated logout, account and admin IdP session revocation, idle and max-age expiry (all through `idpsession.DeactivateWithCascade`), plus admin deactivate/delete, "revoke all sessions", "sign out other sessions", password change and password reset (through `pkg/user` and `pkg/passwordreset`). User-wide revocation sends one `sub`-only token per RP (§2.4: all of the user's sessions) unless the RP requires `sid`; revocation that keeps the caller's session sends only `sid`-scoped tokens. Admin deactivation of a single OAuth session row does not notify.
+**Triggers:** every path that ends a browser login notifies RPs after its transaction commits: RP-initiated logout, account and admin IdP session revocation, idle and max-age expiry (all through `idpsession.DeactivateWithCascade`), plus admin deactivate/delete, "revoke all sessions", "sign out other sessions", password change and password reset (through `pkg/user` and `pkg/passwordreset`). User-wide revocation sends one `sub`-only token per RP (§2.4: all of the user's sessions) unless the RP requires `sid`; revocation that keeps the caller's session sends only `sid`-scoped tokens and never the kept login's `sid`. Admin deactivation of a single OAuth session row does not notify. RPs holding a `sid` issued before the upgrade or before a CSRF key rotation will not match until they refresh or sign in again.
 
 **Discovery cross-check:**
 - [x] `backchannel_logout_supported` and `backchannel_logout_session_supported` — `TestDiscoveryAdvertisesBackchannelLogout`

@@ -163,12 +163,12 @@ Array of URIs the client may redirect to after RP-initiated logout. The `post_lo
 ### `backchannel_logout_uri`
 Default: `""` (disabled)
 
-URL that receives a signed Logout Token when a user's session ends. See [Back-Channel Logout](/protocol/backchannel-logout/). Must be an absolute URL without a fragment. `https` is required for public clients; confidential clients may use `http`. Private network addresses are allowed. On update, send `""` to disable it.
+URL that receives a signed Logout Token, on a best-effort basis, when a user's session ends. Deactivating a single OAuth session with `DELETE /admin/api/sessions/{id}` does not send one. See [Back-Channel Logout](/protocol/backchannel-logout/) for the full list of events. Must be an absolute URL without a fragment. `https` is required for public clients; confidential clients may use `http`. Private network addresses are allowed. On update, send `""` to disable it.
 
 ### `backchannel_logout_session_required`
 Default: `false`
 
-When `true`, every Logout Token sent to this client includes `sid`. Logouts that would only carry `sub` (such as "revoke all sessions" for a user signed in through the password grant) are not sent.
+When `true`, every Logout Token sent to this client includes `sid`. The client receives one token per session instead of a single `sub`-only token.
 
 ### Account dashboard fields
 
