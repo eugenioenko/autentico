@@ -108,6 +108,18 @@ func UpdateClient(clientID string, req ClientUpdateRequest) error {
 		newShowInAccount = *req.ShowInAccount
 	}
 
+	newBackchannelURI := c.BackchannelLogoutURI
+	if req.BackchannelLogoutURI != nil {
+		newBackchannelURI = *req.BackchannelLogoutURI
+	}
+	newBackchannelSessionRequired := c.BackchannelLogoutSessionRequired
+	if req.BackchannelLogoutSessionRequired != nil {
+		newBackchannelSessionRequired = *req.BackchannelLogoutSessionRequired
+	}
+	if err := validateBackchannelLogoutURI(newBackchannelURI, c.ClientType); err != nil {
+		return err
+	}
+
 	// Per-client overrides: omitted keeps the stored value; null clears it (NULL inherits global); a value sets it.
 	accessTokenExpiration := resolveOptional(req.AccessTokenExpiration, c.AccessTokenExpiration)
 	refreshTokenExpiration := resolveOptional(req.RefreshTokenExpiration, c.RefreshTokenExpiration)
@@ -145,6 +157,8 @@ func UpdateClient(clientID string, req ClientUpdateRequest) error {
 			logo_uri = ?,
 			client_uri = ?,
 			show_in_account = ?,
+			backchannel_logout_uri = ?,
+			backchannel_logout_session_required = ?,
 			updated_at = CURRENT_TIMESTAMP
 		WHERE client_id = ?`
 	tx, err := db.GetDB().Begin()
@@ -160,6 +174,7 @@ func UpdateClient(clientID string, req ClientUpdateRequest) error {
 		ssoSessionIdleTimeout, trustDeviceEnabled, trustDeviceExpiration,
 		newConsentRequired,
 		newDescription, newLogoURI, newClientURI, newShowInAccount,
+		newBackchannelURI, newBackchannelSessionRequired,
 		clientID,
 	)
 	if err != nil {

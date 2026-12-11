@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/eugenioenko/autentico/pkg/backchannel"
 	"github.com/eugenioenko/autentico/pkg/db"
 	"github.com/eugenioenko/autentico/pkg/utils"
 )
@@ -28,32 +29,51 @@ func RevokeOtherUserAccess(userID, keepAccessToken string) error {
 // All UPDATEs run inside a single transaction so the three tables never
 // disagree about which sessions are alive.
 func revokeUserAccess(userID, excludeToken string) error {
-	return mutateUser(userID, false, func(tx *sql.Tx) error {
-		return revokeUserAccessTx(tx, userID, excludeToken)
+	var targets []backchannel.Target
+	err := mutateUser(userID, false, func(tx *sql.Tx) error {
+		var err error
+		targets, err = revokeUserAccessTx(tx, userID, excludeToken)
+		return err
 	})
+	if err != nil {
+		return err
+	}
+	backchannel.Notify(targets)
+	return nil
 }
 
-// revokeUserAccessTx invalidates user credentials and linked sessions within the caller’s transaction.
-func revokeUserAccessTx(tx *sql.Tx, userID, excludeToken string) error {
+// revokeUserAccessTx invalidates user credentials and linked sessions within
+// the caller’s transaction. It returns the RPs to notify once the caller commits
+// (OIDC Back-Channel Logout 1.0 §2.3).
+func revokeUserAccessTx(tx *sql.Tx, userID, excludeToken string) ([]backchannel.Target, error) {
 	now := time.Now()
+
+	keepHash := ""
+	if excludeToken != "" {
+		keepHash = utils.HashToken(excludeToken)
+	}
+	targets, err := backchannel.ForUserTx(tx, userID, keepHash)
+	if err != nil {
+		return nil, err
+	}
 
 	if excludeToken != "" {
 		if _, err := tx.Exec(`UPDATE tokens SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL AND access_token_hash != ?`,
 			now, userID, utils.HashToken(excludeToken)); err != nil {
-			return fmt.Errorf("failed to revoke tokens: %v", err)
+			return nil, fmt.Errorf("failed to revoke tokens: %v", err)
 		}
 		if _, err := tx.Exec(`UPDATE sessions SET deactivated_at = ? WHERE user_id = ? AND deactivated_at IS NULL AND access_token_hash != ?`,
 			now, userID, utils.HashToken(excludeToken)); err != nil {
-			return fmt.Errorf("failed to deactivate sessions: %v", err)
+			return nil, fmt.Errorf("failed to deactivate sessions: %v", err)
 		}
 	} else {
 		if _, err := tx.Exec(`UPDATE tokens SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL`,
 			now, userID); err != nil {
-			return fmt.Errorf("failed to revoke tokens: %v", err)
+			return nil, fmt.Errorf("failed to revoke tokens: %v", err)
 		}
 		if _, err := tx.Exec(`UPDATE sessions SET deactivated_at = ? WHERE user_id = ? AND deactivated_at IS NULL`,
 			now, userID); err != nil {
-			return fmt.Errorf("failed to deactivate sessions: %v", err)
+			return nil, fmt.Errorf("failed to deactivate sessions: %v", err)
 		}
 	}
 
@@ -61,10 +81,10 @@ func revokeUserAccessTx(tx *sql.Tx, userID, excludeToken string) error {
 		WHERE user_id = ? AND deactivated_at IS NULL
 		AND id NOT IN (SELECT DISTINCT idp_session_id FROM sessions WHERE user_id = ? AND deactivated_at IS NULL AND idp_session_id IS NOT NULL)`,
 		now, userID, userID); err != nil {
-		return fmt.Errorf("failed to deactivate idp sessions: %v", err)
+		return nil, fmt.Errorf("failed to deactivate idp sessions: %v", err)
 	}
 
-	return nil
+	return targets, nil
 }
 
 // HardDeleteUser permanently removes a user and all associated data.
@@ -101,11 +121,17 @@ func HardDeleteConfirmedUser(proof PasswordConfirmation, accessToken, sessionID 
 
 // hardDeleteUser checks any confirmation before changing account-associated rows.
 func hardDeleteUser(id string, confirm func(*sql.Tx) error) error {
-	return mutateUser(id, true, func(tx *sql.Tx) error {
+	var targets []backchannel.Target
+	err := mutateUser(id, true, func(tx *sql.Tx) error {
 		if confirm != nil {
 			if err := confirm(tx); err != nil {
 				return err
 			}
+		}
+		// OIDC Back-Channel Logout 1.0 §2.3: collect logged-in RPs before their sessions are deleted.
+		var err error
+		if targets, err = backchannel.ForUserTx(tx, id, ""); err != nil {
+			return err
 		}
 		tables := []string{
 			"deletion_requests",
@@ -131,12 +157,18 @@ func hardDeleteUser(id string, confirm func(*sql.Tx) error) error {
 		}
 		return nil
 	})
+	if err != nil {
+		return err
+	}
+	backchannel.Notify(targets)
+	return nil
 }
 
 // DeactivateUser sets deactivated_at and immediately revokes all tokens
 // and deactivates all sessions/idp_sessions for the user.
 func DeactivateUser(id string) error {
-	return mutateUser(id, true, func(tx *sql.Tx) error {
+	var targets []backchannel.Target
+	err := mutateUser(id, true, func(tx *sql.Tx) error {
 		// Set deactivated_at on the user
 		result, err := tx.Exec(`UPDATE users SET deactivated_at = CURRENT_TIMESTAMP WHERE id = ? AND deactivated_at IS NULL`, id)
 		if err != nil {
@@ -150,8 +182,14 @@ func DeactivateUser(id string) error {
 			return fmt.Errorf("user not found or already deactivated")
 		}
 
-		return revokeUserAccessTx(tx, id, "")
+		targets, err = revokeUserAccessTx(tx, id, "")
+		return err
 	})
+	if err != nil {
+		return err
+	}
+	backchannel.Notify(targets)
+	return nil
 }
 
 // ReactivateUser clears deactivated_at, allowing the user to log in again.

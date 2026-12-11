@@ -56,6 +56,9 @@ func createClientInternal(tx *sql.Tx, clientID string, req ClientCreateRequest) 
 	if err != nil {
 		return nil, err
 	}
+	if err := validateBackchannelLogoutURI(req.BackchannelLogoutURI, clientType); err != nil {
+		return nil, err
+	}
 	issuedAt := time.Now().Unix()
 
 	// RFC 7591 §3.2.1: client_secret OPTIONAL — issued for confidential clients.
@@ -122,8 +125,9 @@ func createClientInternal(tx *sql.Tx, clientID string, req ClientCreateRequest) 
 			token_endpoint_auth_method, access_token_expiration, refresh_token_expiration,
 			authorization_code_expiration, allowed_audiences, allow_self_signup,
 			sso_session_idle_timeout, trust_device_enabled, trust_device_expiration,
-			consent_required, description, logo_uri, client_uri, show_in_account
-		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+			consent_required, description, logo_uri, client_uri, show_in_account,
+			backchannel_logout_uri, backchannel_logout_session_required
+		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 	`
 	_, err = tx.Exec(query,
 		id, clientID, hashedSecret, req.ClientName, clientType, string(redirectURIs),
@@ -132,6 +136,7 @@ func createClientInternal(tx *sql.Tx, clientID string, req ClientCreateRequest) 
 		req.AuthorizationCodeExpiration, audiences, req.AllowSelfSignup,
 		req.SsoSessionIdleTimeout, req.TrustDeviceEnabled, req.TrustDeviceExpiration,
 		req.ConsentRequired, req.Description, req.LogoURI, req.ClientURI, req.ShowInAccount,
+		req.BackchannelLogoutURI, req.BackchannelLogoutSessionRequired,
 	)
 	if err != nil {
 		return nil, fmt.Errorf("failed to create client: %w", err)
@@ -165,5 +170,8 @@ func createClientInternal(tx *sql.Tx, clientID string, req ClientCreateRequest) 
 		RestrictAccess:          req.RestrictAccess,
 		AllowedGroups:           lists.Groups,
 		AllowedUsers:            lists.Users,
+		// Back-Channel Logout 1.0 §2.2 / RFC 7591 §3.2.1: echo registered metadata.
+		BackchannelLogoutURI:             req.BackchannelLogoutURI,
+		BackchannelLogoutSessionRequired: req.BackchannelLogoutSessionRequired,
 	}, nil
 }

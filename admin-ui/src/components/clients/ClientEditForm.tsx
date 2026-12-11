@@ -6,6 +6,7 @@ import type { ClientInfoResponse } from "../../types/client";
 import { FormField, InfoTip } from "../FormField";
 import { tip } from "./clientTips";
 import AccountAppFields from "./AccountAppFields";
+import BackchannelLogoutFields from "./BackchannelLogoutFields";
 import ClientOverrideFields from "./ClientOverrideFields";
 import ClientAccessFields from "./ClientAccessFields";
 import UriListField from "./UriListField";
@@ -60,6 +61,8 @@ function toFormValues(client: ClientInfoResponse): ClientFormValues {
     restrict_access: client.restrict_access ?? false,
     allowed_groups: client.allowed_groups ?? [],
     allowed_users: client.allowed_users ?? [],
+    backchannel_logout_uri: client.backchannel_logout_uri ?? "",
+    backchannel_logout_session_required: client.backchannel_logout_session_required ?? false,
   };
 }
 
@@ -222,7 +225,10 @@ export default function ClientEditForm({ open, client, onClose }: ClientEditForm
           <Accordion
             key={client?.client_id}
             type="multiple"
-            defaultValue={client?.restrict_access ? ["access"] : []}
+            defaultValue={[
+              ...(client?.restrict_access ? ["access"] : []),
+              ...(client?.backchannel_logout_uri ? ["logout"] : []),
+            ]}
           >
             <Accordion.Item value="access">
               <Accordion.Trigger>Access</Accordion.Trigger>
@@ -240,6 +246,12 @@ export default function ClientEditForm({ open, client, onClose }: ClientEditForm
               <Accordion.Trigger>Account Dashboard</Accordion.Trigger>
               <Accordion.Content>
                 <AccountAppFields control={control} />
+              </Accordion.Content>
+            </Accordion.Item>
+            <Accordion.Item value="logout">
+              <Accordion.Trigger>Back-Channel Logout</Accordion.Trigger>
+              <Accordion.Content>
+                <BackchannelLogoutFields control={control} clientType={client?.client_type} />
               </Accordion.Content>
             </Accordion.Item>
           </Accordion>

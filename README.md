@@ -127,6 +127,7 @@ It is not designed for organizations that require horizontal scaling of the auth
 - **Token Introspection** (RFC 7662) — for resource servers to validate opaque tokens
 - **Token Revocation** (RFC 7009) — explicit token invalidation; privileged bearer revocation requires the admin audience and current admin role
 - **UserInfo Endpoint** — standard OIDC identity claims
+- **Back-Channel Logout** (OIDC Back-Channel Logout 1.0) — clients with a `backchannel_logout_uri` receive a signed Logout Token server-to-server whenever a user's session ends (logout, session revocation, expiry, deactivation, password reset). ID tokens carry a per-client `sid` that stays the same across refreshes
 - **Keycloak-compatible paths** — `/oauth2/protocol/openid-connect/token` and `/oauth2/protocol/openid-connect/userinfo` are registered alongside standard paths, easing migration from Keycloak
 
 ### Authentication
@@ -1097,6 +1098,7 @@ The review is structured as a 10-phase audit. Each phase reads the spec, verifie
 | 8 | OIDC RP-Initiated Logout 1.0 | ✅ Done |
 | 9 | RFC 7591 — Dynamic Client Registration | ✅ Done |
 | 10 | RFC 8414 — Authorization Server Metadata | ✅ Done |
+| 14 | OIDC Back-Channel Logout 1.0 | ✅ Done |
 
 This process effectively turns the RFCs into an executable specification enforced by tests.
 

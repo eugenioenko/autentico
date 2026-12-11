@@ -118,6 +118,16 @@ export default function ClientDetail({ open, client, onClose }: ClientDetailProp
             <Chips items={client.scopes?.split(" ").filter(Boolean)} />
           </DescriptionList.Item>
           <DescriptionList.Item label="Auth Method">{client.token_endpoint_auth_method}</DescriptionList.Item>
+          <DescriptionList.Item label="Back-Channel Logout">
+            {client.backchannel_logout_uri ? (
+              <Stack gap="xs">
+                <UriList uris={[client.backchannel_logout_uri]} />
+                {client.backchannel_logout_session_required && <Text muted>Requires sid</Text>}
+              </Stack>
+            ) : (
+              <Text muted>Disabled</Text>
+            )}
+          </DescriptionList.Item>
         </DescriptionList>
 
         <Stack gap="sm">

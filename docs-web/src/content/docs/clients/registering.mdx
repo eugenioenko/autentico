@@ -160,6 +160,16 @@ Default: `[]`
 
 Array of URIs the client may redirect to after RP-initiated logout. The `post_logout_redirect_uri` parameter in a logout request must exactly match one of these values.
 
+### `backchannel_logout_uri`
+Default: `""` (disabled)
+
+URL that receives a signed Logout Token when a user's session ends. See [Back-Channel Logout](/protocol/backchannel-logout/). Must be an absolute URL without a fragment. `https` is required for public clients; confidential clients may use `http`. Private network addresses are allowed. On update, send `""` to disable it.
+
+### `backchannel_logout_session_required`
+Default: `false`
+
+When `true`, every Logout Token sent to this client includes `sid`. Logouts that would only carry `sub` (such as "revoke all sessions" for a user signed in through the password grant) are not sent.
+
 ### Account dashboard fields
 
 These fields control whether and how the client appears in the **Applications** section of the user account dashboard (`/account`). Signed-in users fetch the list from `GET /account/api/apps`.

@@ -10,6 +10,7 @@ import (
 
 	"github.com/eugenioenko/autentico/pkg/audit"
 	authcode "github.com/eugenioenko/autentico/pkg/auth_code"
+	"github.com/eugenioenko/autentico/pkg/backchannel"
 	"github.com/eugenioenko/autentico/pkg/client"
 	"github.com/eugenioenko/autentico/pkg/config"
 	"github.com/eugenioenko/autentico/pkg/idpsession"
@@ -419,7 +420,13 @@ func HandleToken(w http.ResponseWriter, r *http.Request) {
 	// OIDC Core §3.1.2.1: ID token is only issued when the "openid" scope is present.
 	// Without "openid", this is a plain OAuth 2.0 request — no ID token is returned.
 	if containsScope(codeScope, "openid") {
-		idToken, idErr := GenerateIDToken(*usr, authToken.SessionID, codeNonce, codeScope, request.ClientID, codeAuthTime, authToken.AccessToken)
+		// Back-Channel Logout 1.0 §2.1: browser logins carry a sid that stays the
+		// same across refreshes, so it matches the sid in later Logout Tokens.
+		sid := authToken.SessionID
+		if idpSessionID != "" {
+			sid = backchannel.SessionID(idpSessionID, request.ClientID)
+		}
+		idToken, idErr := GenerateIDToken(*usr, sid, codeNonce, codeScope, request.ClientID, codeAuthTime, authToken.AccessToken)
 		if idErr != nil {
 			slog.Error("token: failed to generate ID token", "request_id", reqid.Get(r.Context()), "error", idErr)
 			utils.WriteErrorResponse(w, http.StatusInternalServerError, "server_error", "Token generation failed")

@@ -7,6 +7,7 @@ import (
 	"errors"
 	"time"
 
+	"github.com/eugenioenko/autentico/pkg/backchannel"
 	"github.com/eugenioenko/autentico/pkg/credentialhash"
 	"github.com/eugenioenko/autentico/pkg/db"
 )
@@ -59,6 +60,11 @@ func resetPassword(ctx context.Context, tokenHash, password string) error {
 	if n != 1 {
 		return errResetUnavailable
 	}
+	// OIDC Back-Channel Logout 1.0 §2.3: collect logged-in RPs before their sessions end.
+	targets, err := backchannel.ForUserTx(tx, userID, "")
+	if err != nil {
+		return err
+	}
 	// OWASP Forgot Password §User Resets Password: retain automatic session
 	// invalidation, and never report success after a failed revocation write.
 	for _, table := range []string{"sessions", "idp_sessions"} {
@@ -75,5 +81,6 @@ func resetPassword(ctx context.Context, tokenHash, password string) error {
 		}
 		return err
 	}
+	backchannel.Notify(targets)
 	return nil
 }

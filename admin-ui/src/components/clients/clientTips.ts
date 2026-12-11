@@ -34,6 +34,12 @@ export const overrideTip = makeTip({
   trust_device_expiration: "Override the trusted device token lifetime for this client.",
 }, "https://getautentico.dev/configuration/per-client-overrides");
 
+// Tips for back-channel logout fields — links to registering.mdx
+export const logoutTip = makeTip({
+  backchannel_logout_uri: "URL that receives a signed Logout Token when a user's session ends. Must be absolute, without a fragment. Public clients must use https; confidential clients may use http. Leave empty to disable.",
+  backchannel_logout_session_required: "Always include sid in Logout Tokens. Logouts that would carry only sub, such as revoking all of a user's password-grant sessions, are not sent to this client.",
+}, "https://getautentico.dev/clients/registering");
+
 export const accessTip = {
   restrict_access: "Limit sign-in to this client to the users and groups listed below. Applies to every sign-in path, including SSO, token refresh and device codes.",
   allowed_groups: "Members of any of these groups can sign in when Restrict Access is on.",

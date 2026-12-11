@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/eugenioenko/autentico/pkg/backchannel"
 	"github.com/eugenioenko/autentico/pkg/db"
 )
 
@@ -50,6 +51,9 @@ func DeactivateExpiredMaxAge(maxAge time.Duration) (int, error) {
 //  3. Every tokens row whose access_token belongs to those sessions is revoked
 //     (so ValidateBearer and /introspect fail them immediately).
 //
+// RPs with a back-channel logout URI that hold a session under this IdP
+// session are notified after commit (OIDC Back-Channel Logout 1.0 §2.5).
+//
 // All three UPDATEs run inside a single transaction — a partial failure rolls
 // back so the three tables can never disagree about whether a browser login
 // is alive. Idempotent: calling on an already-deactivated id is a no-op for
@@ -68,13 +72,27 @@ func DeactivateWithCascade(idpSessionID string) error {
 
 	now := time.Now().UTC()
 
-	if _, err := tx.Exec(
+	res, err := tx.Exec(
 		`UPDATE idp_sessions
 		    SET deactivated_at = ?
 		  WHERE id = ? AND deactivated_at IS NULL`,
 		now, idpSessionID,
-	); err != nil {
+	)
+	if err != nil {
 		return fmt.Errorf("idpsession: deactivate idp_session: %w", err)
+	}
+	ended, err := res.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("idpsession: deactivate idp_session: %w", err)
+	}
+
+	// Back-Channel Logout 1.0 §2.3: collect the logged-in RPs before their
+	// sessions are deactivated. A repeated cascade notifies nobody again.
+	var targets []backchannel.Target
+	if ended > 0 {
+		if targets, err = backchannel.ForIdpSessionTx(tx, idpSessionID); err != nil {
+			return fmt.Errorf("idpsession: %w", err)
+		}
 	}
 
 	if _, err := tx.Exec(
@@ -101,5 +119,6 @@ func DeactivateWithCascade(idpSessionID string) error {
 	if err := tx.Commit(); err != nil {
 		return fmt.Errorf("idpsession: commit cascade tx: %w", err)
 	}
+	backchannel.Notify(targets)
 	return nil
 }

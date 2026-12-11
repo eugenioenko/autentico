@@ -169,3 +169,14 @@ func GetPublicKey() *rsa.PublicKey {
 	once.Do(initKeys)
 	return publicKey
 }
+
+// Sign signs claims with the installation key and its kid. An empty typ keeps
+// the library default ("JWT"); explicit types such as logout+jwt follow RFC 8725 §3.11.
+func Sign(claims jwt.Claims, typ string) (string, error) {
+	t := jwt.NewWithClaims(SigningMethod(), claims)
+	t.Header["kid"] = config.GetBootstrap().AuthJwkCertKeyID
+	if typ != "" {
+		t.Header["typ"] = typ
+	}
+	return t.SignedString(SigningKey())
+}

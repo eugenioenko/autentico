@@ -54,6 +54,9 @@ func HandleWellKnownConfig(w http.ResponseWriter, r *http.Request) {
 		UserInfoEndpoint:     fmt.Sprintf("%s/userinfo", issuer),
 		RegistrationEndpoint: fmt.Sprintf("%s/register", issuer), // RFC 8414 §2 / RFC 7591
 		EndSessionEndpoint:   fmt.Sprintf("%s/logout", issuer),   // RP-Initiated Logout 1.0 §2.1
+		// Back-Channel Logout 1.0 §2.1: advertise support and sid in ID and Logout Tokens.
+		BackchannelLogoutSupported:        true,
+		BackchannelLogoutSessionSupported: true,
 		ScopesSupported: []string{ // RFC 8414 §2: RECOMMENDED
 			"openid", "profile", "email", "address", "phone", "offline_access", "groups", "custom_claims",
 		},

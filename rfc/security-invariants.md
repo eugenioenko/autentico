@@ -235,3 +235,8 @@ and constant-time tag comparison. Password checks retain lockout and transaction
 credential freshness checks. Unknown usernames perform dummy work using the
 selected algorithm; mixed hash formats/costs may have different latencies.
 See [credential hashing](credential-hashing.md) for the format, limits and rollout.
+
+
+## Back-channel logout
+
+Logout Tokens are sent only after the revoking transaction commits, from background goroutines with a 5-second timeout, and are never retried (Back-Channel Logout 1.0 §2.5). Recipients are collected inside that transaction before sessions are deactivated or deleted; a cascade that finds the IdP session already ended notifies nobody, so repeated revocation does not resend. The `sid` given to RPs is `HMAC-SHA256(AUTENTICO_CSRF_SECRET_KEY, idp_session_id, client_id)`: the IdP session id is the SSO cookie value and must never be disclosed, and per-client values prevent cross-RP correlation. Rotating the CSRF key changes future `sid` values, so RPs cannot match older sessions until users sign in again. Back-channel URIs are admin-registered (registration is behind admin auth), so private network targets are allowed; redirects are never followed, so an RP cannot point the request at an address the admin did not register. Failures are logged and audited with a reason only, never the response body or token. Revocations that keep the caller's session send only `sid`-scoped tokens, so an RP never ends the kept session.

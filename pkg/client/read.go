@@ -33,7 +33,8 @@ var clientColumns = `id, client_id, client_secret, client_name, client_type, red
 	access_token_expiration, refresh_token_expiration, authorization_code_expiration,
 	allowed_audiences, allow_self_signup, sso_session_idle_timeout,
 	trust_device_enabled, trust_device_expiration, consent_required,
-	description, logo_uri, client_uri, show_in_account, restrict_access`
+	description, logo_uri, client_uri, show_in_account, restrict_access,
+	backchannel_logout_uri, backchannel_logout_session_required`
 
 type rowScanner interface {
 	Scan(dest ...any) error
@@ -51,6 +52,7 @@ func scanClient(rows rowScanner) (*Client, error) {
 		&audiences, &c.AllowSelfSignup, &c.SsoSessionIdleTimeout,
 		&c.TrustDeviceEnabled, &c.TrustDeviceExpiration, &c.ConsentRequired,
 		&c.Description, &c.LogoURI, &c.ClientURI, &c.ShowInAccount, &c.RestrictAccess,
+		&c.BackchannelLogoutURI, &c.BackchannelLogoutSessionRequired,
 	); err != nil {
 		return nil, err
 	}

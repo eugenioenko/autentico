@@ -100,6 +100,7 @@ export default defineConfig({
 						{ label: 'Device Authorization', link: '/protocol/device-code/' },
 						{ label: 'ROPC', link: '/protocol/ropc/' },
 						{ label: 'RP-Initiated Logout', link: '/protocol/rp-initiated-logout/' },
+						{ label: 'Back-Channel Logout', link: '/protocol/backchannel-logout/' },
 						{ label: 'Token Structure & Claims', link: '/protocol/token-structure/' },
 						{ label: 'Scopes', link: '/protocol/scopes/' },
 						{ label: 'OIDC Discovery', link: '/protocol/oidc-discovery/' },

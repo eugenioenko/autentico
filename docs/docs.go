@@ -1508,7 +1508,7 @@ const docTemplate = `{
                         "AdminAuth": []
                     }
                 ],
-                "description": "Updates a registered client. Also available at /oauth2/register/{client_id}.",
+                "description": "Updates a registered client. Also available at /oauth2/register/{client_id}. Per-client override fields (access_token_expiration, refresh_token_expiration, authorization_code_expiration, allow_self_signup, sso_session_idle_timeout, trust_device_enabled, trust_device_expiration): omitting a field keeps the stored override, null clears it so the global setting applies, and a value sets it.",
                 "consumes": [
                     "application/json"
                 ],
@@ -4791,7 +4791,7 @@ const docTemplate = `{
                         "AdminAuth": []
                     }
                 ],
-                "description": "Updates a registered client. Also available at /oauth2/register/{client_id}.",
+                "description": "Updates a registered client. Also available at /oauth2/register/{client_id}. Per-client override fields (access_token_expiration, refresh_token_expiration, authorization_code_expiration, allow_self_signup, sso_session_idle_timeout, trust_device_enabled, trust_device_expiration): omitting a field keeps the stored override, null clears it so the global setting applies, and a value sets it.",
                 "consumes": [
                     "application/json"
                 ],
@@ -5459,6 +5459,13 @@ const docTemplate = `{
                 "authorization_code_expiration": {
                     "type": "string"
                 },
+                "backchannel_logout_session_required": {
+                    "type": "boolean"
+                },
+                "backchannel_logout_uri": {
+                    "description": "OIDC Back-Channel Logout 1.0 §2.2: registration metadata.",
+                    "type": "string"
+                },
                 "client_id": {
                     "type": "string"
                 },
@@ -5567,6 +5574,13 @@ const docTemplate = `{
                 "authorization_code_expiration": {
                     "type": "string"
                 },
+                "backchannel_logout_session_required": {
+                    "type": "boolean"
+                },
+                "backchannel_logout_uri": {
+                    "description": "OIDC Back-Channel Logout 1.0 §2.2: registered back-channel logout metadata.",
+                    "type": "string"
+                },
                 "client_id": {
                     "type": "string"
                 },
@@ -5656,6 +5670,13 @@ const docTemplate = `{
                         "type": "string"
                     }
                 },
+                "backchannel_logout_session_required": {
+                    "type": "boolean"
+                },
+                "backchannel_logout_uri": {
+                    "description": "OIDC Back-Channel Logout 1.0 §2.2: registered back-channel logout metadata.",
+                    "type": "string"
+                },
                 "client_id": {
                     "description": "RFC 7591 §3.2.1: client_id is REQUIRED.",
                     "type": "string"
@@ -5729,11 +5750,15 @@ const docTemplate = `{
             "type": "object",
             "properties": {
                 "access_token_expiration": {
-                    "description": "Per-client overrides",
-                    "type": "string"
+                    "description": "Per-client overrides: omitted leaves the override unchanged; null clears it (inherits global); a value sets it.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/client.Optional-string"
+                        }
+                    ]
                 },
                 "allow_self_signup": {
-                    "type": "boolean"
+                    "$ref": "#/definitions/client.Optional-bool"
                 },
                 "allowed_audiences": {
                     "type": "array",
@@ -5754,6 +5779,13 @@ const docTemplate = `{
                     }
                 },
                 "authorization_code_expiration": {
+                    "$ref": "#/definitions/client.Optional-string"
+                },
+                "backchannel_logout_session_required": {
+                    "type": "boolean"
+                },
+                "backchannel_logout_uri": {
+                    "description": "OIDC Back-Channel Logout 1.0 §2.2: omitted is unchanged; an empty URI disables it.",
                     "type": "string"
                 },
                 "client_name": {
@@ -5793,7 +5825,7 @@ const docTemplate = `{
                     }
                 },
                 "refresh_token_expiration": {
-                    "type": "string"
+                    "$ref": "#/definitions/client.Optional-string"
                 },
                 "response_types": {
                     "type": "array",
@@ -5812,16 +5844,38 @@ const docTemplate = `{
                     "type": "boolean"
                 },
                 "sso_session_idle_timeout": {
-                    "type": "string"
+                    "$ref": "#/definitions/client.Optional-string"
                 },
                 "token_endpoint_auth_method": {
                     "description": "Public clients use none; confidential clients use client_secret_basic or client_secret_post.",
                     "type": "string"
                 },
                 "trust_device_enabled": {
-                    "type": "boolean"
+                    "$ref": "#/definitions/client.Optional-bool"
                 },
                 "trust_device_expiration": {
+                    "$ref": "#/definitions/client.Optional-string"
+                }
+            }
+        },
+        "client.Optional-bool": {
+            "type": "object",
+            "properties": {
+                "set": {
+                    "type": "boolean"
+                },
+                "value": {
+                    "type": "boolean"
+                }
+            }
+        },
+        "client.Optional-string": {
+            "type": "object",
+            "properties": {
+                "set": {
+                    "type": "boolean"
+                },
+                "value": {
                     "type": "string"
                 }
             }
@@ -6591,6 +6645,14 @@ const docTemplate = `{
                 "authorization_endpoint": {
                     "description": "RFC 8414 §2: REQUIRED (unless no grant types use the authorization endpoint).",
                     "type": "string"
+                },
+                "backchannel_logout_session_supported": {
+                    "description": "OIDC Back-Channel Logout 1.0 §2.1: OPTIONAL. Logout Tokens and ID Tokens carry sid.",
+                    "type": "boolean"
+                },
+                "backchannel_logout_supported": {
+                    "description": "OIDC Back-Channel Logout 1.0 §2.1: OPTIONAL. OP supports back-channel logout.",
+                    "type": "boolean"
                 },
                 "claims_supported": {
                     "description": "OIDC Discovery §3: RECOMMENDED.",
