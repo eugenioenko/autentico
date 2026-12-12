@@ -65,5 +65,6 @@ Then:
 | 2026-10-21 | claude-opus-5-5 | compliance-review | 14 OIDC/OAuth spec findings (1 HIGH, 4 MEDIUM, 9 LOW), issues #511-#523 + #471 |
 | 2026-10-22 | claude-opus-5-5 | pentest | Black-box pre-release test of the binary: 15 findings (1 MEDIUM, 14 LOW), issues #539-#553; all prior fixes held; upgrades, races and crash recovery clean |
 | 2026-11-10 | gpt-6-astra + govulncheck v1.1.4 | security-review | Incremental review: unsupported Go build line (MEDIUM), reproduced CSRF scheme-check weakness (LOW); targeted regressions passed; scanner alerts separately qualified |
+| 2026-12-11 | [gpt-6](2026-12-11-gpt-6-security-review.md) | security-review | 3 LOW findings covering invitation and client policy audit records and pending logout work. Local HTTP checks covered RS256/bcrypt and ML-DSA-65/Argon2id. |
 
 Keep this index updated when adding a file.
