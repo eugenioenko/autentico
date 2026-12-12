@@ -5,7 +5,7 @@ description: How to verify Autentico-issued JWTs in your resource server or back
 
 import { Tabs, TabItem } from '@astrojs/starlight/components';
 
-Autentico signs access tokens and ID tokens with RS256 (RSA + SHA-256). Your resource server can verify those tokens locally using the public key from the JWKS endpoint — no network call to Autentico is needed per request. Refresh tokens use HS256 and are opaque to relying parties; do not verify them with the JWKS or parse their internal structure.
+Autentico signs access tokens and ID tokens with RS256 by default. New installations can also select ES256, ES384 or experimental ML-DSA-65. Your resource server can verify those tokens locally using the public key from the JWKS endpoint — no network call to Autentico is needed per request. Refresh tokens use HS256 and are opaque to relying parties; do not verify them with the JWKS or parse their internal structure.
 
 ## JWKS endpoint
 
@@ -21,13 +21,15 @@ For each incoming access token or ID token:
 
 1. Decode the JWT header — get the `kid` (key ID)
 2. Find the matching key in your JWKS cache
-3. Verify the JWT signature using the RSA public key
+3. Verify the JWT signature using the public key and the expected algorithm for this issuer
 4. Check standard claims:
    - `exp` — token is not expired
    - `iss` — matches `https://auth.example.com/oauth2`
    - `aud` — matches your `client_id` (ID tokens) or is acceptable for your resource (access tokens)
 
 ## Example: Node.js
+
+These examples pin the default `RS256`. For ECDSA, replace it with the single algorithm configured on your issuer, `ES256` or `ES384`. Never choose an allowed algorithm based on an unverified JWT header.
 
 <Tabs>
 <TabItem label="jose">
@@ -42,6 +44,7 @@ const JWKS = createRemoteJWKSet(
 async function verifyToken(token) {
   const { payload } = await jwtVerify(token, JWKS, {
     issuer: 'https://auth.example.com/oauth2',
+    algorithms: ['RS256'],
     audience: 'my-client-id', // for ID tokens
   });
   return payload; // { sub, name, email, exp, ... }

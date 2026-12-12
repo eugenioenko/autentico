@@ -59,7 +59,7 @@ Before starting for the first time, generate a `.env` file with fresh cryptograp
 autentico init --url http://localhost:9999
 ```
 
-This creates RSA signing keys, CSRF secrets, and token signing secrets. For production use `--url https://auth.example.com`. For local HTTP development add `--dev` to disable secure cookie flags.
+This creates a signing key (RSA by default), CSRF secret and token secrets. To use ECDSA, add `--signing-algorithm ES256` or `--signing-algorithm ES384` on the first run. See [key generation](/deployment/key-generation/#choose-a-signing-algorithm) for compatibility and key formats. For production use `--url https://auth.example.com`. For local HTTP development add `--dev` to disable secure cookie flags.
 
 ### Start
 
@@ -120,10 +120,10 @@ Repeat runs reuse named records and sample sessions; the script's own admin sign
 
 | Command | Description |
 |---|---|
-| `autentico init` | Create `.env` with fresh secrets, or add only a missing TOTP encryption key to existing config. `--url`, `--dev`, and `--signing-algorithm RS256\|ML-DSA-65` apply to new files. The signing flag accepts either spelling case-insensitively and rejects existing files. |
+| `autentico init` | Create `.env` with fresh secrets, or add only a missing TOTP encryption key to existing config. `--url`, `--dev`, and `--signing-algorithm RS256\|ES256\|ES384\|ML-DSA-65` apply to new files. The signing flag is case-insensitive and rejects existing files. |
 | `autentico start` | Start the server. Applies routine migrations automatically; pending major migrations require explicit `migrate` approval. |
 | `autentico start --env-file /path/to/.env` | Load the selected file instead of `.env` in the current directory. Environment variables take precedence. Missing or unreadable files cause an error. |
-| `autentico start --auto-setup` | Generate `.env` if missing, then start. Supports `--env-file` to choose the path (parent directory must exist). Safe to pass on every run. `--signing-algorithm RS256\|ML-DSA-65` selects the key algorithm for new files (flag or environment, default RS256); conflicting flag and environment values fail before creating the file. |
+| `autentico start --auto-setup` | Generate `.env` if missing, then start. Supports `--env-file` to choose the path (parent directory must exist). Safe to pass on every run. `--signing-algorithm RS256\|ES256\|ES384\|ML-DSA-65` selects the key algorithm for new files (flag or environment, default RS256); conflicting flag and environment values fail before creating the file. |
 | `autentico start --no-auto-migrate` | Skip automatic migrations. Server refuses to start if the schema is behind. |
 | `autentico migrate` | Interactively apply pending database migrations. Supports `--env-file /path/to/.env` to select the configuration and database. |
 | `autentico onboard` | Create the first admin account headlessly (for CI/CD). Supports `--env-file /path/to/.env` to select the configuration and database. |

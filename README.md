@@ -50,7 +50,7 @@ Auténtico removes that stack:
 - **Embedded SQLite** — no separate database server; the entire state lives in one file
 - **No external infrastructure** — no Redis, no Postgres, no message queues
 - **Built-in admin UI** — a React dashboard compiled into the binary; nothing to deploy separately
-- **Standards-compliant OAuth 2.0 / OIDC** — relying parties configure themselves automatically via OIDC Discovery; tokens are RS256-signed JWTs verifiable without calling home
+- **Standards-compliant OAuth 2.0 / OIDC** — relying parties configure themselves automatically via OIDC Discovery; tokens are signed with RS256 by default and can be verified locally
 
 The operational surface area is a binary and a `.env` file. That is a meaningful reduction in the things that can break.
 
@@ -109,7 +109,7 @@ It is not designed for organizations that require horizontal scaling of the auth
 
 - **OIDC Discovery** — publishes `/.well-known/openid-configuration` so relying parties auto-configure without hardcoding endpoints
 - **JWK Set** — exposes public signing keys at `/oauth2/.well-known/jwks.json` for independent token verification
-- **JWT Signing** — RS256 by default; optional ML-DSA-65 post-quantum signing for new installations. The private key never leaves the IdP
+- **JWT Signing** — RS256 by default, with ES256, ES384 and experimental ML-DSA-65 available for new installations. The private key never leaves the IdP
 - **Authorization Code Flow + PKCE** (RFC 7636, S256 enforced by default) — the right default for web and native apps; federation validates registered clients, redirect URIs, scopes, and PKCE before issuing codes
 - **Authorization request validation** — signed continuation parameters are checked against the current client, callback URI, scopes, and PKCE before signup, email verification, magic-link login, and passkey authentication.
 - **Code-only authorization responses** — authorization and client registration support only `response_type=code`; implicit and hybrid response types are rejected.
@@ -175,7 +175,7 @@ It is not designed for organizations that require horizontal scaling of the auth
 | ----------- | ----------------------------- | ------------------------------------------------------------- |
 | Language    | Go 1.25                       | Single-binary deployment, strong concurrency, type safety     |
 | Database    | SQLite (`modernc.org/sqlite`) | No CGo, no external server, sufficient for IdP write patterns |
-| JWT Signing | RS256 (default) or ML-DSA-65  | Asymmetric — relying parties verify without holding secrets   |
+| JWT Signing | RS256 (default), ES256, ES384 or ML-DSA-65 | Asymmetric — relying parties verify without holding secrets   |
 | WebAuthn    | `go-webauthn/webauthn`        | Standards-compliant FIDO2/WebAuthn implementation             |
 | TOTP        | RFC 6238 compliant            | Compatible with Google Authenticator, Authy, 1Password, etc.  |
 | CSRF        | `gorilla/csrf`                | Protects browser-facing form endpoints                        |
@@ -217,7 +217,7 @@ Each package in `pkg/` owns a vertical slice of IdP functionality. The conventio
 | `pkg/admin`         | Embedded Admin UI (static files + stats handler)                                 |
 | `pkg/config`        | Bootstrap and runtime configuration                                              |
 | `pkg/db`            | SQLite initialization, schema, and incremental migrations                        |
-| `pkg/key`           | RSA key loading (env or ephemeral) and JWK Set generation                        |
+| `pkg/key`           | Signing key loading (env or ephemeral) and JWK Set generation                        |
 
 ### Architecture Philosophy
 
@@ -246,9 +246,17 @@ In practice, "200 concurrent logins" corresponds to **20,000–40,000 daily acti
 
 See [`stress/README.md`](stress/README.md) for the full methodology and how to reproduce these numbers.
 
-### Optional post-quantum signing
+### Choosing a JWT signing algorithm
 
-New installations can select experimental ML-DSA-65 with `autentico init --signing-algorithm ML-DSA-65`. This choice is fixed when creating `.env`; changing algorithms on existing installations is unsupported. Most third-party OIDC libraries cannot verify these tokens. Autentico’s ForwardAuth, introspection, UserInfo and embedded UIs continue working. ML-DSA-only installations are not OIDC-conformant because OIDC requires RS256. Refresh tokens remain HS256.
+New installations default to **RS256**. To use ECDSA, choose **ES256** (P-256) or **ES384** (P-384) when creating `.env`.
+
+```bash
+autentico init --signing-algorithm ES256
+```
+
+For first-run auto-setup, use `AUTENTICO_JWT_SIGNING_ALG=ES384 autentico start --auto-setup`. One key and algorithm apply to all clients for access, ID and back-channel logout tokens. Discovery advertises the selected algorithm and JWKS publishes its public key. Refresh tokens continue to use HS256. Changing algorithms on an existing installation is unsupported.
+
+Keep RS256 for [OIDC Discovery conformance](https://openid.net/specs/openid-connect-discovery-1_0.html#ProviderMetadata). Check that every relying party supports your chosen algorithm before opting into ECDSA or experimental `ML-DSA-65`. Most third-party OIDC libraries cannot verify ML-DSA-65 tokens. Autentico’s ForwardAuth, introspection, UserInfo and embedded UIs support all four algorithms.
 
 ### Why RS256 over HS256
 
@@ -366,10 +374,11 @@ These are infrastructure-level settings read once at startup. Changing them requ
 | `AUTENTICO_APP_URL`              | Base URL (used to derive issuer, domain, port)                 | `http://localhost:9999` |
 | `AUTENTICO_APP_OAUTH_PATH`       | Path prefix for OAuth2 endpoints                               | `/oauth2`               |
 | `AUTENTICO_DB_FILE_PATH`         | SQLite database file path                                      | `./autentico.db`     |
-| `AUTENTICO_PRIVATE_KEY`          | Base64-encoded RSA private key PEM                             | _(generated by init)_   |
+| `AUTENTICO_JWT_SIGNING_ALG`      | Installation signing algorithm, set when creating `.env`        | `RS256`                 |
+| `AUTENTICO_PRIVATE_KEY`          | Base64-encoded PEM matching the selected signing algorithm     | _(generated by init)_   |
 | `AUTENTICO_CREDENTIAL_HASH_ALG` | Hash new user passwords and client secrets with `bcrypt` or opt-in `argon2id`; verification accepts both, without login rehashing | `bcrypt` |
 | `AUTENTICO_TOTP_ENCRYPTION_KEY` | Required persistent base64-encoded 32-byte TOTP encryption key; generated by init | _(generated by init)_ |
-| `AUTENTICO_ACCESS_TOKEN_SECRET`  | HMAC secret for access token signing                           | _(generated by init)_   |
+| `AUTENTICO_ACCESS_TOKEN_SECRET`  | Required bootstrap secret, separate from the JWT signing key   | _(generated by init)_   |
 | `AUTENTICO_REFRESH_TOKEN_SECRET` | HMAC secret for refresh token signing                          | _(generated by init)_   |
 | `AUTENTICO_CSRF_SECRET_KEY`      | Secret for CSRF token generation                               | _(generated by init)_   |
 | `AUTENTICO_CSRF_COOKIE_NAME` | CSRF cookie name | `_gorilla_csrf` |
@@ -850,7 +859,7 @@ As an identity provider, Auténtico is a critical trust boundary. The following 
 - **Federation network protection**: Discovery, token and signing-key requests reject private and metadata addresses at connection time, including redirects and DNS changes. Providers need public endpoints.
 - **Trusted proxy IPs** — forwarding headers are ignored unless the connecting peer matches `AUTENTICO_TRUSTED_PROXIES`. Trusted chains are read from right to left for rate limits, audit logs and session IPs. After upgrading a proxied deployment, configure the proxy CIDRs to retain per-client limits; otherwise clients share the proxy IP and budget.
 - **Anti-timing delay** — auth endpoints add a random delay (default 50–150 ms) to prevent user enumeration via response timing. Unknown usernames perform a dummy verification using the selected credential hash algorithm. Mixed stored algorithms and costs can have different verification latencies. Configurable via `AUTENTICO_ANTI_TIMING_MIN_MS` / `AUTENTICO_ANTI_TIMING_MAX_MS`; set both to `0` to disable (e.g. for profiling).
-- **RS256 signing** — the RSA private key never leaves the server. Relying parties verify tokens using the public JWKS.
+- **JWT signing** — the private key never leaves the server. Relying parties verify tokens using the public JWKS.
 - **ROPC scope** — restrict the password grant to only clients that genuinely need it by omitting `"password"` from other clients' `grant_types`.
 
 ---

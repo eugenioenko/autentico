@@ -1,6 +1,7 @@
 package key
 
 import (
+	"crypto/elliptic"
 	"crypto/rand"
 	"crypto/rsa"
 	"crypto/x509"
@@ -37,7 +38,7 @@ func initKeys() {
 	if algorithm == "" {
 		algorithm = config.SigningAlgRS256
 	}
-	if algorithm != config.SigningAlgRS256 && algorithm != config.SigningAlgMLDSA65 {
+	if !config.IsSigningAlgorithm(algorithm) {
 		// RFC 8725 §3.1: fail closed for unsupported algorithms.
 		loadErr = fmt.Errorf("unsupported signing algorithm %q", algorithm)
 		return
@@ -55,6 +56,21 @@ func initKeys() {
 				privateKey, publicKey = k, &k.PublicKey
 				signingKey, verificationKey = k, &k.PublicKey
 				keyAlg = config.SigningAlgRS256
+			}
+		case "EC PRIVATE KEY":
+			// RFC 5915 §§2–3 / RFC 7518 §3.4: derive the algorithm from the stored curve.
+			if k, err := x509.ParseECPrivateKey(block.Bytes); err == nil {
+				switch k.Curve {
+				case elliptic.P256():
+					keyAlg = config.SigningAlgES256
+				case elliptic.P384():
+					keyAlg = config.SigningAlgES384
+				default:
+					// RFC 8725 §3.1: a recognized but unsupported curve is a mismatch.
+					loadErr = fmt.Errorf("unsupported signing key curve %s", k.Curve.Params().Name)
+					return
+				}
+				signingKey, verificationKey = k, &k.PublicKey
 			}
 		case "ML-DSA-65 SEED":
 			// RFC 9964 §4: seeds must contain exactly 32 bytes.
@@ -81,7 +97,17 @@ func initKeys() {
 	if !isTesting() {
 		slog.Warn("AUTENTICO_PRIVATE_KEY missing or undecodable; using an ephemeral signing key; tokens will be invalidated on restart", "alg", algorithm)
 	}
-	if algorithm == config.SigningAlgMLDSA65 {
+	switch algorithm {
+	case config.SigningAlgES256, config.SigningAlgES384:
+		// RFC 7518 §3.4: ephemeral keys must use the configured curve too.
+		k, err := generateECKey(algorithm)
+		if err != nil {
+			loadErr = err
+			return
+		}
+		signingKey, verificationKey = k, &k.PublicKey
+		return
+	case config.SigningAlgMLDSA65:
 		seed, err := GenerateMLDSASeed()
 		if err != nil {
 			loadErr = err
@@ -101,7 +127,13 @@ func initKeys() {
 }
 
 func SigningMethod() jwt.SigningMethod {
-	if Alg() == config.SigningAlgMLDSA65 {
+	// RFC 7518 §3.4 / RFC 8725 §3.1: bind each curve to its JWS method.
+	switch Alg() {
+	case config.SigningAlgES256:
+		return jwt.SigningMethodES256
+	case config.SigningAlgES384:
+		return jwt.SigningMethodES384
+	case config.SigningAlgMLDSA65:
 		return SigningMethodMLDSA65
 	}
 	return jwt.SigningMethodRS256
@@ -158,13 +190,13 @@ func EncodeKeyToBase64(key *rsa.PrivateKey) string {
 	return base64.StdEncoding.EncodeToString(pemBytes)
 }
 
-// GetPrivateKey is RS256-only; it returns nil in ML-DSA mode.
+// GetPrivateKey is RS256-only; it returns nil for other algorithms.
 func GetPrivateKey() *rsa.PrivateKey {
 	once.Do(initKeys)
 	return privateKey
 }
 
-// GetPublicKey is RS256-only; it returns nil in ML-DSA mode.
+// GetPublicKey is RS256-only; it returns nil for other algorithms.
 func GetPublicKey() *rsa.PublicKey {
 	once.Do(initKeys)
 	return publicKey

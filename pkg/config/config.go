@@ -19,8 +19,15 @@ const (
 // Supported installation JWT signing algorithms.
 const (
 	SigningAlgRS256   = "RS256"
+	SigningAlgES256   = "ES256"
+	SigningAlgES384   = "ES384"
 	SigningAlgMLDSA65 = "ML-DSA-65"
 )
+
+// IsSigningAlgorithm checks the installation allowlist (RFC 8725 §3.1).
+func IsSigningAlgorithm(alg string) bool {
+	return alg == SigningAlgRS256 || alg == SigningAlgES256 || alg == SigningAlgES384 || alg == SigningAlgMLDSA65
+}
 
 // Supported credential hashing algorithms for new passwords and client secrets.
 const (
@@ -331,8 +338,8 @@ func InitBootstrap(envFiles ...string) error {
 	if !present {
 		alg = SigningAlgRS256
 	}
-	if alg != SigningAlgRS256 && alg != SigningAlgMLDSA65 {
-		return fmt.Errorf("invalid AUTENTICO_JWT_SIGNING_ALG %q: must be RS256 or ML-DSA-65", alg)
+	if !IsSigningAlgorithm(alg) {
+		return fmt.Errorf("invalid AUTENTICO_JWT_SIGNING_ALG %q: must be RS256, ES256, ES384 or ML-DSA-65", alg)
 	}
 	// Credential hashing §1: reject invalid selections before opening the database.
 	credentialAlg, present := os.LookupEnv("AUTENTICO_CREDENTIAL_HASH_ALG")

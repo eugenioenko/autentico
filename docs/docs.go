@@ -4376,7 +4376,7 @@ const docTemplate = `{
         },
         "/oauth2/.well-known/jwks.json": {
             "get": {
-                "description": "Returns the JSON Web Key Set for verifying JWTs",
+                "description": "Returns the active RSA, EC or AKP public signing key for verifying JWTs",
                 "consumes": [
                     "application/json"
                 ],
@@ -6455,6 +6455,10 @@ const docTemplate = `{
                     "description": "Algorithm (e.g., RS256)",
                     "type": "string"
                 },
+                "crv": {
+                    "description": "EC curve (P-256 or P-384)",
+                    "type": "string"
+                },
                 "e": {
                     "description": "Exponent (base64url-encoded)",
                     "type": "string"
@@ -6464,7 +6468,7 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "kty": {
-                    "description": "Key Type (RSA or AKP)",
+                    "description": "Key Type (RSA, EC or AKP)",
                     "type": "string"
                 },
                 "n": {
@@ -6477,6 +6481,14 @@ const docTemplate = `{
                 },
                 "use": {
                     "description": "Public Key Use (e.g., sig)",
+                    "type": "string"
+                },
+                "x": {
+                    "description": "EC x coordinate (base64url)",
+                    "type": "string"
+                },
+                "y": {
+                    "description": "EC y coordinate (base64url)",
                     "type": "string"
                 }
             }

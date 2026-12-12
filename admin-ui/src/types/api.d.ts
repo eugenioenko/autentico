@@ -1396,7 +1396,7 @@ export interface paths {
         };
         /**
          * Get JWKS
-         * @description Returns the JSON Web Key Set for verifying JWTs
+         * @description Returns the active RSA, EC or AKP public signing key for verifying JWTs
          */
         get: {
             parameters: {
@@ -2753,16 +2753,24 @@ export interface components {
         "model.JWK": {
             /** @description Algorithm (e.g., RS256) */
             alg?: string;
+            /** @description EC curve (P-256 or P-384) */
+            crv?: string;
             /** @description Exponent (base64url-encoded) */
             e?: string;
             /** @description Key ID */
             kid?: string;
-            /** @description Key Type (e.g., RSA) */
+            /** @description Key Type (RSA, EC or AKP) */
             kty?: string;
             /** @description Modulus (base64url-encoded) */
             n?: string;
+            /** @description AKP public key (base64url, RFC 9964 §3) */
+            pub?: string;
             /** @description Public Key Use (e.g., sig) */
             use?: string;
+            /** @description EC x coordinate (base64url) */
+            x?: string;
+            /** @description EC y coordinate (base64url) */
+            y?: string;
         };
         "model.JWKSResponse": {
             keys?: components["schemas"]["model.JWK"][];

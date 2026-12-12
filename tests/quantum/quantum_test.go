@@ -86,7 +86,7 @@ func envValue(content, name string) string {
 	return ""
 }
 func TestInitAlgorithms(t *testing.T) {
-	for _, alg := range []string{"RS256", "ML-DSA-65", "ml-dsa-65"} {
+	for _, alg := range []string{"RS256", "ES256", "es384", "ML-DSA-65", "ml-dsa-65"} {
 		t.Run(alg, func(t *testing.T) {
 			dir := t.TempDir()
 			args := []string{"init", "--dev"}
@@ -101,9 +101,12 @@ func TestInitAlgorithms(t *testing.T) {
 			require.NoError(t, err)
 			block, _ := pem.Decode(raw)
 			require.NotNil(t, block)
-			if alg == "RS256" {
+			switch strings.ToUpper(alg) {
+			case "RS256":
 				require.Equal(t, "RSA PRIVATE KEY", block.Type)
-			} else {
+			case "ES256", "ES384":
+				require.Equal(t, "EC PRIVATE KEY", block.Type)
+			default:
 				require.Equal(t, "ML-DSA-65 SEED", block.Type)
 				require.Len(t, block.Bytes, 32)
 			}
@@ -128,7 +131,7 @@ func TestInitAlgorithms(t *testing.T) {
 			require.True(t, os.IsNotExist(err))
 		})
 	}
-	for _, invalid := range []string{"ES256", "", "ML-DSA-87", "none"} {
+	for _, invalid := range []string{"ES512", "", "ML-DSA-87", "none"} {
 		dir := t.TempDir()
 		out, err := run(t, dir, "init", "--signing-algorithm", invalid)
 		require.Error(t, err, out)

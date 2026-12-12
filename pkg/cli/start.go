@@ -82,7 +82,7 @@ func runStart(c *cli.Context, federationLogin *federation.LoginHandler) error {
 			algFlag = c.String("signing-algorithm")
 			// RFC 8725 §3.1: empty explicit input must not select a default.
 			if algFlag == "" {
-				return fmt.Errorf("invalid --signing-algorithm %q: must be RS256 or ML-DSA-65", algFlag)
+				return fmt.Errorf("invalid --signing-algorithm %q: must be RS256, ES256, ES384 or ML-DSA-65", algFlag)
 			}
 		}
 		if err := autoGenerateConfig(envPath, c.String("url"), c.Bool("dev"), algFlag); err != nil {

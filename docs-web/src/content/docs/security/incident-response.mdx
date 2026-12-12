@@ -28,10 +28,9 @@ If an admin account may be compromised:
 
 If the value of `AUTENTICO_PRIVATE_KEY` may be exposed:
 
-1. **Generate a new RSA key**: run `autentico init` (or `openssl genrsa 4096 | base64 -w 0` for a raw key) to produce a new base64-encoded PEM
-2. **Replace `AUTENTICO_PRIVATE_KEY`** in your environment or secrets manager and restart Autentico
-3. **All existing tokens are now invalid** — users will need to re-authenticate. This is intentional: the old key can no longer be used to issue valid tokens.
-4. **Update `AUTENTICO_JWK_CERT_KEY_ID`** if your clients cache the JWKS by key ID
+1. In a secure, empty directory, run `autentico init --signing-algorithm ES256`, substituting your installation's current algorithm for `ES256`. This generates a new key of the same type.
+2. Copy only the new `AUTENTICO_PRIVATE_KEY` into your deployment secrets. Assign a fresh `AUTENTICO_JWK_CERT_KEY_ID` and restart Autentico.
+3. Have relying parties clear cached signing keys and reload the JWKS. Previously issued access and ID tokens will fail verification with the new key. Refresh tokens use a separate secret.
 
 ## Data breach
 
@@ -40,7 +39,7 @@ If the SQLite database is accessed by an unauthorized party:
 - **Passwords**: hashed with bcrypt or opt-in Argon2id. Plaintext is not stored, but weak passwords can be guessed offline after database exposure.
 - **TOTP secrets**: encrypted in schema 17 using `AUTENTICO_TOTP_ENCRYPTION_KEY`, held outside the database. If that key or a pre-upgrade plaintext database/backup was also exposed, treat the corresponding TOTP seeds as compromised.
 - **Session tokens**: revoke all active sessions immediately.
-- **Refresh tokens**: all existing refresh tokens should be considered compromised. Consider rotating the RSA key to invalidate all tokens.
+- **Refresh tokens**: all existing refresh tokens should be considered compromised. Changing the JWT signing key alone does not invalidate refresh tokens.
 - **Notify affected users** per your legal and regulatory obligations.
 
 ## Denial of service

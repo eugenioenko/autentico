@@ -9,7 +9,7 @@ Autentico issues three types of tokens: **ID tokens**, **access tokens**, and **
 
 ## ID token
 
-The ID token is a JWT signed with the server's RSA private key (RS256). It is returned in the token response alongside the access token when the `openid` scope is requested.
+The ID token is a JWT signed with the [installation signing key](/deployment/key-generation/#choose-a-signing-algorithm) (RS256 by default). It is returned in the token response alongside the access token when the `openid` scope is requested.
 
 **Header:**
 ```json
@@ -30,6 +30,7 @@ The ID token is a JWT signed with the server's RSA private key (RS256). It is re
 | `exp` | Expiration timestamp (Unix) |
 | `iat` | Issued-at timestamp (Unix) |
 | `auth_time` | Original authentication time (Unix), preserved through consent, SSO and refresh |
+| `at_hash` | Base64url of the left half of the access token digest. RS256 and ES256 use SHA-256, ES384 uses SHA-384, and ML-DSA-65 uses 64-byte SHAKE256 output. |
 | `nonce` | The `nonce` value from the authorization request, if provided. Used by relying parties to prevent replay attacks. |
 
 Relying parties verify the ID token signature using the public JWK Set at `/oauth2/.well-known/jwks.json`. The `kid` header identifies which key to use.
@@ -52,7 +53,7 @@ The access token is a JWT used to authenticate API requests. It is passed as a `
 | `scope` | Space-separated scopes granted for this token |
 
 <Aside type="tip">
-Access tokens are also RS256-signed. Resource servers can verify them locally using the JWKS without calling Autentico, or use the [introspection endpoint](/protocol/introspection-revocation/) for active validation.
+Access tokens use the same signing algorithm as ID tokens. Resource servers can verify them locally using the JWKS without calling Autentico, or use the [introspection endpoint](/protocol/introspection-revocation/) for active validation.
 </Aside>
 
 ## Refresh token
@@ -83,4 +84,4 @@ Most OIDC libraries do this automatically when you point them at the discovery e
 GET /.well-known/openid-configuration
 ```
 
-For manual verification using a JWT library, the algorithm is always `RS256` and the key ID is in the `kid` header.
+Configure your JWT library to accept only the expected signing algorithm for this issuer. Use the `kid` header to find the matching public key.
