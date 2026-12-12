@@ -198,7 +198,7 @@ The Account UI sends `current_password` and a separate six-digit `code` when dis
 ## JWT signing algorithm
 
 Exactly one signing algorithm is selected when creating the installation with
-`init`: RS256 (default) or ML-DSA-65. Changing an existing installation is
+`init` or auto-setup. The choices are RS256 (default), ES256, ES384 and ML-DSA-65. Changing an existing installation is
 unsupported. New auto-setup configuration rejects conflicting explicit signing
 flags and `AUTENTICO_JWT_SIGNING_ALG` before writing the env file or opening the
 DB; matching values and CLI case normalization are allowed. Auto-setup does not
@@ -206,10 +206,17 @@ overwrite the process environment to resolve conflicts.
 Access-token verification uses both `WithValidMethods` and an
 explicit key-function algorithm check (RFC 8725 §3.1). ID-token hints accept only
 the active algorithm, while still permitting expired hints for logout.
-A valid recognized RSA or ML-DSA-65 key of the other supported algorithm causes
-startup to fail before opening the DB. Unknown PEM types use the undecodable-key
+A recognized key that conflicts with the selected algorithm or uses an unsupported
+EC curve causes startup to fail before opening the DB. Unknown PEM types use the undecodable-key
 ephemeral fallback.
 Missing/undecodable keys retain the ephemeral fallback for the chosen algorithm.
+
+ECDSA uses P-256 for ES256 and P-384 for ES384 (RFC 7518 §3.4). The stored
+key is base64 of an `EC PRIVATE KEY` PEM (RFC 5915). Derive the algorithm from
+the decoded curve before accepting the key. JWKS includes `crv` and full-width
+base64url `x` and `y` coordinates, never the private scalar `d` (RFC 7518 §6.2).
+Discovery advertises only the active algorithm. Only the RS256 configuration
+meets the RS256 requirement in OIDC Discovery §3.
 
 ML-DSA uses pure mode, empty context and hedged signing (FIPS 204 §§5.2–5.3,
 RFC 9964 §5). The internal private-key format is base64 of PEM type
@@ -217,7 +224,8 @@ RFC 9964 §5). The internal private-key format is base64 of PEM type
 private keys must never be logged. Public JWKS uses AKP, ML-DSA-65 and base64url
 `pub` (RFC 9964 §§3,5), never `priv`. Refresh-token HS256 is unchanged.
 
-ID-token `at_hash` retains half SHA-256 for RS256 and uses the first 32 bytes of
+ID-token `at_hash` uses the first half of SHA-256 for RS256 and ES256, the first
+half of SHA-384 for ES384 and the first 32 bytes of
 64-byte SHAKE256 output for ML-DSA-65, following the OpenID Connect Token Hash
 Algorithm Implementer's Guide 1.0 draft 00 §2 (Table 1). The claim is omitted
 when no access token is supplied; this hash does not prehash the ML-DSA JWS.

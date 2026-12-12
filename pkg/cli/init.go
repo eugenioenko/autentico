@@ -81,10 +81,10 @@ func buildEnvContent(p envParams) string {
 		"AUTENTICO_CREDENTIAL_HASH_ALG=bcrypt",
 		"",
 		"# ── JWT signing key ──────────────────────────────────────────────────",
-		"# RS256 (default) or ML-DSA-65 (post-quantum, experimental). Chosen at init; do not change on an existing install.",
+		"# RS256 (default), ES256, ES384 or ML-DSA-65 (post-quantum, experimental). Chosen at init; do not change on an existing install.",
 		"# ML-DSA tokens cannot be verified by most third-party OIDC libraries.",
 		fmt.Sprintf("AUTENTICO_JWT_SIGNING_ALG=%s", p.signingAlg),
-		"# Base64 PEM: RSA PKCS#1 for RS256, ML-DSA-65 SEED for ML-DSA-65.",
+		"# Base64 PEM: RSA PKCS#1 for RS256, EC PRIVATE KEY (SEC 1) for ES256/ES384, ML-DSA-65 SEED for ML-DSA-65.",
 		"# If unset, an ephemeral key is generated on each startup — all tokens are invalidated on restart.",
 		fmt.Sprintf("AUTENTICO_PRIVATE_KEY=%s", p.privateKeyB64),
 		"#",
@@ -155,7 +155,7 @@ func buildEnvContent(p envParams) string {
 func RunInit(c *cli.Context) error {
 	// RFC 8725 §3.1: an explicitly empty algorithm is not an allowed choice.
 	if c.IsSet("signing-algorithm") && c.String("signing-algorithm") == "" {
-		return fmt.Errorf("invalid --signing-algorithm %q: must be RS256 or ML-DSA-65", "")
+		return fmt.Errorf("invalid --signing-algorithm %q: must be RS256, ES256, ES384 or ML-DSA-65", "")
 	}
 	// RFC 8725 §3.1: reject unsupported algorithms before generating secrets.
 	alg, err := normalizeSigningAlgorithm(c.String("signing-algorithm"))
@@ -360,8 +360,8 @@ func randomHex(n int) (string, error) {
 func autoSetupSigningAlgorithm(flag string) (string, error) {
 	env, present := os.LookupEnv("AUTENTICO_JWT_SIGNING_ALG")
 	// RFC 8725 §3.1: bootstrap environment values must name a supported algorithm exactly.
-	if present && env != config.SigningAlgRS256 && env != config.SigningAlgMLDSA65 {
-		return "", fmt.Errorf("invalid AUTENTICO_JWT_SIGNING_ALG %q: must be RS256 or ML-DSA-65", env)
+	if present && !config.IsSigningAlgorithm(env) {
+		return "", fmt.Errorf("invalid AUTENTICO_JWT_SIGNING_ALG %q: must be RS256, ES256, ES384 or ML-DSA-65", env)
 	}
 	if flag != "" {
 		alg, err := normalizeSigningAlgorithm(flag)
@@ -385,26 +385,34 @@ func normalizeSigningAlgorithm(value string) (string, error) {
 	if value == "" {
 		return config.SigningAlgRS256, nil
 	}
-	switch strings.ToUpper(value) {
-	case config.SigningAlgRS256:
-		return config.SigningAlgRS256, nil
-	case config.SigningAlgMLDSA65:
-		return config.SigningAlgMLDSA65, nil
-	default:
-		return "", fmt.Errorf("invalid --signing-algorithm %q: must be RS256 or ML-DSA-65", value)
+	alg := strings.ToUpper(value)
+	// RFC 8725 §3.1: accept only the supported installation algorithms.
+	if !config.IsSigningAlgorithm(alg) {
+		return "", fmt.Errorf("invalid --signing-algorithm %q: must be RS256, ES256, ES384 or ML-DSA-65", value)
 	}
+	return alg, nil
 }
+
 func generateSigningKey(alg string) (string, error) {
-	if alg == config.SigningAlgMLDSA65 {
+	switch alg {
+	case config.SigningAlgES256, config.SigningAlgES384:
+		// RFC 7518 §3.4 / RFC 5915 §3: persist the key for this curve.
+		return key.GenerateEncodedECKey(alg)
+	case config.SigningAlgMLDSA65:
 		seed, err := key.GenerateMLDSASeed()
 		if err != nil {
 			return "", err
 		}
 		return key.EncodeMLDSASeedToBase64(seed), nil
+	case config.SigningAlgRS256:
+		// RFC 7518 §3.3: generate an RSA key of at least 2048 bits.
+		k, err := rsa.GenerateKey(rand.Reader, 2048)
+		if err != nil {
+			return "", err
+		}
+		return key.EncodeKeyToBase64(k), nil
+	default:
+		// RFC 8725 §3.1: never generate an RSA key for an unknown algorithm.
+		return "", fmt.Errorf("unsupported signing algorithm %q", alg)
 	}
-	k, err := rsa.GenerateKey(rand.Reader, 2048)
-	if err != nil {
-		return "", err
-	}
-	return key.EncodeKeyToBase64(k), nil
 }

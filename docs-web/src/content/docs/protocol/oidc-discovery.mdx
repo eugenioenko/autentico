@@ -58,6 +58,10 @@ Autentico does not support request objects through `request` or `request_uri`. D
 
 A nonempty `request_uri` at `/authorize` returns `request_uri_not_supported` to the registered callback before login or SSO; it is never fetched. An empty value is treated as omitted. Send authorization parameters directly instead. A nonempty `request` continues to return `request_not_supported`.
 
+## Signing algorithm
+
+The example uses the default RS256 installation. `id_token_signing_alg_values_supported` lists only the configured algorithm. For example, an ES384 installation advertises `["ES384"]` and publishes a P-384 public key. [OIDC Discovery §3](https://openid.net/specs/openid-connect-discovery-1_0.html#ProviderMetadata) requires RS256, so keep the default for strict conformance.
+
 ## JWKS endpoint
 
 The JSON Web Key Set (public keys for token verification) is at:
@@ -80,6 +84,8 @@ GET /oauth2/.well-known/jwks.json
   ]
 }
 ```
+
+For ES256 and ES384 the key has `"kty": "EC"`. The `crv` field is `P-256` or `P-384`, respectively. The `x` and `y` fields each encode a full-width coordinate (32 or 48 bytes) in base64url. The private scalar is never published.
 
 The `kid` value is configurable via `AUTENTICO_JWK_CERT_KEY_ID` (default: `autentico-key-1`). Client libraries use this to look up the right key when verifying tokens.
 
