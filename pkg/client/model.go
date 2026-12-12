@@ -3,6 +3,7 @@ package client
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/url"
 	"regexp"
 	"strings"
@@ -48,6 +49,10 @@ type Client struct {
 	ClientURI                   string  `db:"client_uri"`
 	ShowInAccount               bool    `db:"show_in_account"`
 	RestrictAccess              bool    `db:"restrict_access"`
+
+	// OIDC Back-Channel Logout 1.0 §2.2: empty means back-channel logout is disabled.
+	BackchannelLogoutURI             string `db:"backchannel_logout_uri"`
+	BackchannelLogoutSessionRequired bool   `db:"backchannel_logout_session_required"`
 }
 
 // ClientCreateRequest represents the request body for client registration
@@ -80,6 +85,10 @@ type ClientCreateRequest struct {
 	RestrictAccess bool     `json:"restrict_access,omitempty"`
 	AllowedGroups  []string `json:"allowed_groups,omitempty"`
 	AllowedUsers   []string `json:"allowed_users,omitempty"`
+
+	// OIDC Back-Channel Logout 1.0 §2.2: registration metadata.
+	BackchannelLogoutURI             string `json:"backchannel_logout_uri,omitempty"`
+	BackchannelLogoutSessionRequired bool   `json:"backchannel_logout_session_required,omitempty"`
 }
 
 // Optional records whether a JSON field was present. Omitted means unchanged,
@@ -132,6 +141,10 @@ type ClientUpdateRequest struct {
 	RestrictAccess *bool     `json:"restrict_access,omitempty"`
 	AllowedGroups  *[]string `json:"allowed_groups,omitempty"`
 	AllowedUsers   *[]string `json:"allowed_users,omitempty"`
+
+	// OIDC Back-Channel Logout 1.0 §2.2: omitted is unchanged; an empty URI disables it.
+	BackchannelLogoutURI             *string `json:"backchannel_logout_uri,omitempty"`
+	BackchannelLogoutSessionRequired *bool   `json:"backchannel_logout_session_required,omitempty"`
 }
 
 // ClientResponse represents the response for client operations
@@ -162,6 +175,10 @@ type ClientResponse struct {
 	RestrictAccess          bool     `json:"restrict_access"`
 	AllowedGroups           []string `json:"allowed_groups"`
 	AllowedUsers            []string `json:"allowed_users"`
+
+	// OIDC Back-Channel Logout 1.0 §2.2: registered back-channel logout metadata.
+	BackchannelLogoutURI             string `json:"backchannel_logout_uri,omitempty"`
+	BackchannelLogoutSessionRequired bool   `json:"backchannel_logout_session_required"`
 }
 
 // ClientInfoResponse represents the response for getting client info (without secret)
@@ -193,6 +210,10 @@ type ClientInfoResponse struct {
 	RestrictAccess              bool     `json:"restrict_access"`
 	AllowedGroups               []string `json:"allowed_groups"`
 	AllowedUsers                []string `json:"allowed_users"`
+
+	// OIDC Back-Channel Logout 1.0 §2.2: registered back-channel logout metadata.
+	BackchannelLogoutURI             string `json:"backchannel_logout_uri"`
+	BackchannelLogoutSessionRequired bool   `json:"backchannel_logout_session_required"`
 }
 
 // GetRedirectURIs parses and returns the redirect URIs as a slice
@@ -254,6 +275,9 @@ func (c *Client) ToInfoResponse() *ClientInfoResponse {
 		RestrictAccess:              c.RestrictAccess,
 		AllowedGroups:               []string{},
 		AllowedUsers:                []string{},
+
+		BackchannelLogoutURI:             c.BackchannelLogoutURI,
+		BackchannelLogoutSessionRequired: c.BackchannelLogoutSessionRequired,
 	}
 	if c.AllowedAudiences != nil {
 		var aud []string
@@ -338,6 +362,38 @@ func validateWebURI(value any) error {
 		}
 	}
 	return errors.New("must use https (http is only allowed for localhost)")
+}
+
+// validateBackchannelLogoutURI enforces OIDC Back-Channel Logout 1.0 §2.2
+// registration rules. Requests go to the stored URL as-is, so the value must be
+// a plain absolute http(s) URL.
+func validateBackchannelLogoutURI(raw, clientType string) error {
+	if raw == "" {
+		return nil
+	}
+	if len(raw) > 2048 {
+		return fmt.Errorf("%w: backchannel_logout_uri must be at most 2048 characters", ErrInvalidClientMetadata)
+	}
+	u, err := url.Parse(raw)
+	// Back-Channel Logout 1.0 §2.2: the URI MUST be an absolute URI (RFC 3986 §4.3).
+	if err != nil || !u.IsAbs() || u.Host == "" || u.User != nil || strings.ContainsAny(raw, " \t\r\n") {
+		return fmt.Errorf("%w: backchannel_logout_uri must be an absolute URL", ErrInvalidClientMetadata)
+	}
+	// Back-Channel Logout 1.0 §2.2: the URI MUST NOT include a fragment component.
+	if u.Fragment != "" || strings.Contains(raw, "#") {
+		return fmt.Errorf("%w: backchannel_logout_uri must not include a fragment", ErrInvalidClientMetadata)
+	}
+	switch u.Scheme {
+	case "https":
+		return nil
+	case "http":
+		// Back-Channel Logout 1.0 §2.2: http MAY be used only when the Client Type is confidential.
+		if clientType == "confidential" {
+			return nil
+		}
+		return fmt.Errorf("%w: backchannel_logout_uri must use https for public clients", ErrInvalidClientMetadata)
+	}
+	return fmt.Errorf("%w: backchannel_logout_uri must use https or http", ErrInvalidClientMetadata)
 }
 
 // ValidateRedirectURIs validates that all redirect URIs are valid URLs

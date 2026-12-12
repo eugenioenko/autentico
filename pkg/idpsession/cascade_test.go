@@ -1,9 +1,14 @@
 package idpsession
 
 import (
-	"github.com/eugenioenko/autentico/pkg/utils"
+	"net/http"
+	"net/http/httptest"
+	"sync"
 	"testing"
 	"time"
+
+	"github.com/eugenioenko/autentico/pkg/backchannel"
+	"github.com/eugenioenko/autentico/pkg/utils"
 
 	"github.com/eugenioenko/autentico/pkg/db"
 	testutils "github.com/eugenioenko/autentico/tests/utils"
@@ -154,4 +159,37 @@ func TestDeactivateWithCascade_IsIdempotent(t *testing.T) {
 func TestDeactivateWithCascade_EmptyIDReturnsError(t *testing.T) {
 	testutils.WithTestDB(t)
 	assert.Error(t, DeactivateWithCascade(""))
+}
+
+func TestDeactivateWithCascade_NotifiesBackchannelRPsOnce(t *testing.T) {
+	testutils.WithTestDB(t)
+	testutils.InsertTestUser(t, "user-1")
+	var mu sync.Mutex
+	var hits int
+	rp := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		hits++
+		mu.Unlock()
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer rp.Close()
+	testutils.InsertTestClient(t, "rp-a", []string{"https://rp.example/cb"})
+	_, err := db.GetDB().Exec(`UPDATE clients SET backchannel_logout_uri = ? WHERE client_id = 'rp-a'`, rp.URL)
+	require.NoError(t, err)
+
+	require.NoError(t, CreateIdpSession(IdpSession{ID: "idp-bcl", UserID: "user-1", UserAgent: "ua", IPAddress: "127.0.0.1"}))
+	insertSession(t, "sess-bcl", "user-1", "idp-bcl", "at-bcl")
+	_, err = db.GetDB().Exec(`INSERT INTO tokens (id, user_id, access_token_hash, refresh_token_hash, access_token_type,
+			refresh_token_expires_at, access_token_expires_at, issued_at, scope, grant_type, client_id, acr)
+		VALUES ('tok-bcl', 'user-1', ?, ?, 'Bearer', ?, ?, ?, 'openid', 'authorization_code', 'rp-a', '1')`,
+		utils.HashToken("at-bcl"), utils.HashToken("at-bcl-refresh"), time.Now().Add(24*time.Hour), time.Now().Add(time.Hour), time.Now())
+	require.NoError(t, err)
+
+	require.NoError(t, DeactivateWithCascade("idp-bcl"))
+	require.NoError(t, DeactivateWithCascade("idp-bcl"))
+	backchannel.Wait()
+
+	mu.Lock()
+	defer mu.Unlock()
+	assert.Equal(t, 1, hits, "Back-Channel Logout 1.0 §2.5: a repeated cascade must not resend")
 }

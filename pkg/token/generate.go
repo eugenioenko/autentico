@@ -122,9 +122,7 @@ func generateTokens(user user.User, clientID, scope string, cfg *config.Config, 
 		}
 	}
 
-	accessToken := jwt.NewWithClaims(key.SigningMethod(), accessClaims)
-	accessToken.Header["kid"] = bs.AuthJwkCertKeyID
-	signedAccessToken, err := accessToken.SignedString(key.SigningKey())
+	signedAccessToken, err := key.Sign(accessClaims, "")
 	if err != nil {
 		return nil, fmt.Errorf("could not sign access token: %v", err)
 	}
@@ -240,10 +238,7 @@ func GenerateIDToken(user user.User, sessionID string, nonce string, scope strin
 		}
 	}
 
-	idToken := jwt.NewWithClaims(key.SigningMethod(), claims)
-	idToken.Header["kid"] = bs.AuthJwkCertKeyID
-
-	signedIDToken, err := idToken.SignedString(key.SigningKey())
+	signedIDToken, err := key.Sign(claims, "")
 	if err != nil {
 		return "", fmt.Errorf("could not sign id token: %v", err)
 	}
@@ -277,9 +272,7 @@ func GenerateClientCredentialsToken(clientID string, scope string, cfg *config.C
 		"scope":     scope,
 	}
 
-	accessToken := jwt.NewWithClaims(key.SigningMethod(), accessClaims)
-	accessToken.Header["kid"] = bs.AuthJwkCertKeyID
-	signedAccessToken, err := accessToken.SignedString(key.SigningKey())
+	signedAccessToken, err := key.Sign(accessClaims, "")
 	if err != nil {
 		return nil, fmt.Errorf("could not sign access token: %v", err)
 	}

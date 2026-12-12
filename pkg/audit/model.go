@@ -117,6 +117,8 @@ const (
 	EventGroupClaimDeleted      Event = "group_claim_deleted"
 	EventUserClaimUpserted      Event = "user_claim_upserted"
 	EventUserClaimDeleted       Event = "user_claim_deleted"
+
+	EventBackchannelLogoutFailed Event = "backchannel_logout_failed"
 )
 
 // Detail builds a detail map from key-value string pairs.

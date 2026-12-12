@@ -49,6 +49,7 @@ When retention is set to `0` or empty, audit events are not recorded at all. The
 | `session_revoked` | session | Individual session revoked |
 | `all_user_sessions_revoked` | session | All sessions for a user revoked |
 | `other_sessions_revoked` | session | All sessions except current revoked |
+| `backchannel_logout_failed` | client | A back-channel Logout Token could not be delivered; `reason` holds the status or network error |
 | `token_revoked` | token | Token revoked |
 | `client_created` | client | OAuth2 client registered |
 | `client_updated` | client | OAuth2 client updated |

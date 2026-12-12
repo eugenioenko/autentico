@@ -1,0 +1,80 @@
+---
+title: Back-Channel Logout
+description: How Autentico notifies relying parties server-to-server when a user's session ends, per OpenID Connect Back-Channel Logout 1.0.
+---
+
+import { Aside } from '@astrojs/starlight/components';
+
+Autentico implements the OpenID Provider side of [OpenID Connect Back-Channel Logout 1.0](https://openid.net/specs/openid-connect-backchannel-1_0.html). When a user's session ends, every client that registered a `backchannel_logout_uri` and holds a session for that user receives a signed **Logout Token** in a direct HTTP POST. The client can then end its own session immediately, without a browser redirect and without waiting for its tokens to expire.
+
+## Enabling it for a client
+
+Set `backchannel_logout_uri` when creating or updating the client, from the API or the admin UI (open **Clients**, create or edit a client, and expand **Back-Channel Logout**):
+
+```json
+{
+  "client_name": "My App",
+  "redirect_uris": ["https://app.example.com/callback"],
+  "backchannel_logout_uri": "https://app.example.com/backchannel-logout",
+  "backchannel_logout_session_required": true
+}
+```
+
+- The URI must be absolute and must not contain a fragment. A query component is kept.
+- Public clients must use `https`. Confidential clients may use `http`.
+- Private network addresses are allowed, because only administrators can register clients.
+
+Discovery advertises `backchannel_logout_supported` and `backchannel_logout_session_supported`.
+
+## The request
+
+```http
+POST /backchannel-logout HTTP/1.1
+Host: app.example.com
+Content-Type: application/x-www-form-urlencoded
+
+logout_token=eyJhbGciOiJSUzI1NiIsImtpZCI6...
+```
+
+The Logout Token is a JWT signed with the same key and algorithm as ID tokens (`typ: logout+jwt`):
+
+```json
+{
+  "iss": "https://auth.example.com/oauth2",
+  "aud": "my-client-id",
+  "sub": "d1q2...",
+  "sid": "2vRz3c...",
+  "iat": 1765400000,
+  "exp": 1765400120,
+  "jti": "d4h8...",
+  "events": { "http://schemas.openid.net/event/backchannel-logout": {} }
+}
+```
+
+Validate it like an ID token: signature against the JWKS, `iss`, `aud`, `iat` and `exp`. Also check that `events` contains the back-channel logout member, that the token has a `sub`, a `sid` or both, and that there is no `nonce`. Respond with `200 OK` (or `204 No Content`). Use `400 Bad Request` for invalid tokens.
+
+## Matching the session
+
+ID tokens carry a `sid` claim. Store it with your session; the Logout Token carries the same value.
+
+- For browser logins, `sid` is different for each client, so clients cannot correlate a user across applications, and it stays the same across refresh-token rotations.
+- For the password grant, `sid` identifies the OAuth session and changes on each refresh. Keep the value from the latest ID token.
+- When a Logout Token has no `sid`, end **every** session matching both its `iss` and `sub`.
+- Update the stored `sid` whenever you receive a new ID token. Browser-login sessions created before an upgrade to a version with back-channel logout, or before the CSRF secret key (`AUTENTICO_CSRF_SECRET_KEY`) is rotated, hold a `sid` that later Logout Tokens will not match until the client refreshes or the user signs in again. Password-grant `sid` values are not affected by either.
+
+## When tokens are sent
+
+| Event | Logout Token |
+|---|---|
+| RP-initiated logout (`/oauth2/logout`) | `sub` + `sid` for each client signed in through that browser session |
+| A user or admin revokes a device session; idle or max-age expiry | `sub` + `sid` |
+| Admin deactivates or deletes a user, or revokes all of their sessions; password reset; TOTP removal | `sub` only, one per client |
+| User signs out other sessions or changes their password | `sub` + `sid` for the other browser sessions only |
+
+Clients with `backchannel_logout_session_required: true` never receive a `sub`-only token; they get one `sub` + `sid` token per session instead. Password-grant sessions are notified with their own `sid` in that case, and on "sign out other sessions"; only the `sid` from the latest refresh is sent.
+
+Deactivating a single OAuth session from the admin API (`DELETE /admin/api/sessions/{id}`) does not send a Logout Token.
+
+<Aside type="note">
+Delivery is best effort. Each token is sent once, in the background, with a 5-second timeout, and redirects are not followed. Failures are recorded in the audit log as `backchannel_logout_failed`. Access and refresh tokens are revoked by Autentico regardless of delivery.
+</Aside>

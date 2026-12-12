@@ -15,6 +15,10 @@ type WellKnownConfigResponse struct {
 	RegistrationEndpoint string `json:"registration_endpoint"`
 	// OIDC RP-Initiated Logout 1.0 §2.1: end_session_endpoint.
 	EndSessionEndpoint string `json:"end_session_endpoint"`
+	// OIDC Back-Channel Logout 1.0 §2.1: OPTIONAL. OP supports back-channel logout.
+	BackchannelLogoutSupported bool `json:"backchannel_logout_supported"`
+	// OIDC Back-Channel Logout 1.0 §2.1: OPTIONAL. Logout Tokens and ID Tokens carry sid.
+	BackchannelLogoutSessionSupported bool `json:"backchannel_logout_session_supported"`
 	// RFC 8414 §2: OPTIONAL. JWK Set document URL.
 	JwksURI string `json:"jwks_uri"`
 	// RFC 8414 §2: REQUIRED. OAuth 2.0 response_type values supported.

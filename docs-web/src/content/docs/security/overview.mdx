@@ -16,7 +16,7 @@ import { Aside } from '@astrojs/starlight/components';
 - **CSRF secret**: `AUTENTICO_CSRF_SECRET_KEY` must be at least 32 random bytes. Generate it with `openssl rand -hex 32`.
 - **Token signing secrets**: `AUTENTICO_ACCESS_TOKEN_SECRET` and `AUTENTICO_REFRESH_TOKEN_SECRET` should be long random hex strings. Rotating them invalidates all existing tokens.
 - **Private key**: `AUTENTICO_PRIVATE_KEY` (a base64-encoded RSA PEM) is the trust anchor for all issued tokens. Store it in a secrets manager, back it up securely, and never commit it to source control.
-- **Secrets rotation**: Rotating `AUTENTICO_CSRF_SECRET_KEY` invalidates active CSRF tokens. Rotating the RSA private key invalidates all issued tokens (users must re-authenticate). Plan rotations for low-traffic windows.
+- **Secrets rotation**: Rotating `AUTENTICO_CSRF_SECRET_KEY` invalidates active CSRF tokens and changes the `sid` issued for browser logins, so back-channel Logout Tokens will not match those existing RP sessions until the RP refreshes or the user signs in again. Password-grant `sid` values are not affected. Rotating the RSA private key invalidates all issued tokens (users must re-authenticate). Plan rotations for low-traffic windows.
 
 ## Authentication
 

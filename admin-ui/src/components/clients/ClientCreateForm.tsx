@@ -9,6 +9,7 @@ import PasswordInput from "../PasswordInput";
 import CopyText from "../CopyText";
 import { tip } from "./clientTips";
 import AccountAppFields from "./AccountAppFields";
+import BackchannelLogoutFields from "./BackchannelLogoutFields";
 import ClientOverrideFields from "./ClientOverrideFields";
 import ClientAccessFields from "./ClientAccessFields";
 import UriListField from "./UriListField";
@@ -211,6 +212,12 @@ export default function ClientCreateForm({ open, onClose }: ClientCreateFormProp
                 <Accordion.Trigger>Account Dashboard</Accordion.Trigger>
                 <Accordion.Content>
                   <AccountAppFields control={control} />
+                </Accordion.Content>
+              </Accordion.Item>
+              <Accordion.Item value="logout">
+                <Accordion.Trigger>Back-Channel Logout</Accordion.Trigger>
+                <Accordion.Content>
+                  <BackchannelLogoutFields control={control} clientType={clientType} />
                 </Accordion.Content>
               </Accordion.Item>
             </Accordion>

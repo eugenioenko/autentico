@@ -84,6 +84,8 @@ Registered OAuth2 clients.
 | `logo_uri` | TEXT | Account dashboard logo URL (added in migration 012) |
 | `client_uri` | TEXT | Account dashboard Open link (added in migration 012) |
 | `show_in_account` | INTEGER | 1 = listed on account dashboard; default 0 (added in migration 012) |
+| `backchannel_logout_uri` | TEXT | Back-channel logout URL; `''` = disabled (added in migration 026) |
+| `backchannel_logout_session_required` | INTEGER | 1 = Logout Tokens must carry `sid`; default 0 (added in migration 026) |
 
 ### `tokens`
 

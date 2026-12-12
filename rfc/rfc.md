@@ -19,6 +19,7 @@ Ten phases tackling one spec at a time, in dependency order. Each phase: read sp
 | 11 | RFC 6749 §4.4 — Client Credentials Grant | 1h | ✅ Done (2026-04-06) |
 | 12 | RFC 6819/9700 — Refresh Token Rotation | 1h | ✅ Done (2026-04-07) |
 | 13 | RFC 8628 — Device Authorization Grant | 2h | ✅ Done (2026-05-09) |
+| 14 | OIDC Back-Channel Logout 1.0 | 3h | ✅ Done (2026-12-10) |
 
 **Recommended order:** 1 → 4 → 5 → 2 → 3 → 6 → 7 → 8 → 9 → 10
 
@@ -853,6 +854,58 @@ This is analogous to the existing "public endpoints by design" decision for intr
 - Functional: `device-grant.test.ts` "rejects without device_code field" — invalid_request ✅
 - Functional: `device-grant.test.ts` "rejects invalid scope" — invalid_scope ✅
 - Functional: `device-grant.test.ts` "discovery includes device_authorization_endpoint" — discovery verification ✅
+
+## Phase 14 — OIDC Back-Channel Logout 1.0
+
+**Spec:** `rfc/openid-connect-backchannel-1_0.html` (Final, incorporating errata set 1)
+
+**Context:** GitHub issue #641. When an IdP session ends, RPs that registered a `backchannel_logout_uri` receive a signed Logout Token server-to-server, so they can end their own sessions without waiting for tokens to expire.
+
+| Section | What to check | Code path |
+|---|---|---|
+| §2.1 | Discovery advertises `backchannel_logout_supported` / `backchannel_logout_session_supported` | `pkg/wellknown/handler.go` |
+| §2.1 | `sid` in ID Tokens identifies the session and matches the Logout Token | `pkg/backchannel/sid.go` `SessionID`, `pkg/token/handler.go` |
+| §2.2 | `backchannel_logout_uri` / `backchannel_logout_session_required` registration metadata | `pkg/client/model.go` `validateBackchannelLogoutURI`, `create.go`, `update.go` |
+| §2.3 | Track logged-in RPs; send in parallel | `pkg/backchannel/read.go`, `service.go` `Notify` |
+| §2.4 | Logout Token claims, signing and `typ` | `pkg/backchannel/service.go` `NewLogoutToken`, `pkg/key/key.go` `Sign` |
+| §2.5 | Form-encoded POST; retransmission policy | `pkg/backchannel/service.go` `send` |
+| §2.8 | 200 and 204 are success | `pkg/backchannel/service.go` `send` |
+
+**MUST / SHOULD / MAY compliance (OP side):**
+
+| Keyword | Section | Requirement | Status |
+|---------|---------|-------------|--------|
+| OPTIONAL | §2.1 | `backchannel_logout_supported` in discovery | ✅ Advertised `true` |
+| SHOULD | §2.1 | `backchannel_logout_session_supported` in discovery | ✅ Advertised `true` |
+| — | §2.1 | When `sid` is supported, it is also included in ID Tokens | ✅ ID tokens from browser logins carry `HMAC(idp_session_id, client_id)`, stable across refresh. Non-browser grants (ROPC) keep the OAuth session row id as `sid` (it changes on refresh); Logout Tokens for those sessions use that row id when `sid` is required or another session is kept, otherwise `sub` only; rows superseded by a refresh (token revoked) are skipped |
+| MUST | §2.2 | `backchannel_logout_uri` is an absolute URI | ✅ Validated at registration and update |
+| MUST | §2.2 | Query component retained | ✅ The registered URI is used as-is; the token travels in the body |
+| MUST NOT | §2.2 | URI includes a fragment | ✅ Rejected with `invalid_client_metadata` |
+| SHOULD / MAY | §2.2 | https; http only for confidential clients when the OP allows it | ✅ https always; http only for confidential clients |
+| OPTIONAL | §2.2 | `backchannel_logout_session_required` | ✅ Stored; a `sub`-only token is never sent to such a client |
+| — | §2.3 | Send logout requests in parallel (encouraged) | ✅ One goroutine per RP |
+| REQUIRED | §2.4 | `iss`, `aud`, `iat`, `exp`, `jti`, `events` | ✅ |
+| MUST | §2.4 | `events` member value is a JSON object, SHOULD be `{}` | ✅ `{}` |
+| MUST | §2.4 | Contains `sub` or `sid` | ✅ Always `sub`; `sid` when the logout is scoped to one IdP session |
+| MUST NOT | §2.4 | `nonce` present | ✅ Never set |
+| MUST | §2.4 | Signed with the same key as ID Tokens | ✅ Shared `key.Sign` |
+| RECOMMENDED | §2.4 / §4.1 | `typ: logout+jwt` | ✅ |
+| MUST | §2.5 | HTTP POST, `application/x-www-form-urlencoded`, `logout_token` parameter | ✅ |
+| SHOULD NOT | §2.5 | Retransmit except after recoverable errors | ✅ Sent once; failures logged and audited as `backchannel_logout_failed` |
+| — | §2.8 | Accept 200 and 204 as success | ✅ |
+| — | §4 | Short Logout Token expiry (at most two minutes encouraged) | ✅ 2 minutes |
+
+**Triggers:** every path that ends a browser login notifies RPs after its transaction commits: RP-initiated logout, account and admin IdP session revocation, idle and max-age expiry (all through `idpsession.DeactivateWithCascade`), plus admin deactivate/delete, "revoke all sessions", "sign out other sessions", password change and password reset (through `pkg/user` and `pkg/passwordreset`). User-wide revocation sends one `sub`-only token per RP (§2.4: all of the user's sessions) unless the RP requires `sid`; revocation that keeps the caller's session sends only `sid`-scoped tokens and never the kept login's `sid`. Admin deactivation of a single OAuth session row does not notify. RPs holding a browser-login `sid` issued before the upgrade or before a CSRF key rotation will not match until they refresh or sign in again; password-grant `sid` values are unaffected. Deliveries run at most 8 at a time process-wide.
+
+**Discovery cross-check:**
+- [x] `backchannel_logout_supported` and `backchannel_logout_session_supported` — `TestDiscoveryAdvertisesBackchannelLogout`
+
+**Tests:**
+- Unit: `pkg/backchannel` — Logout Token claims, `typ`, no `nonce`, unique `jti`, `sub`/`sid` rules, target selection, POST shape and retained query, 204, no retry, no redirects, audited failures
+- Unit: `pkg/client/backchannel_test.go` — URI validation (positive and negative), create/update/clear, DCR error code
+- Unit: `TestDeactivateWithCascade_NotifiesBackchannelRPsOnce`
+- E2E: `TestBackchannelLogout_RPInitiatedLogoutNotifiesRP` — `sid` stable across refresh and equal to the Logout Token `sid`
+- E2E: `TestBackchannelLogout_AdminDeactivateUserNotifiesRP` — `sub`-only token
 
 ## RFC 6238 — TOTP replay resistance
 

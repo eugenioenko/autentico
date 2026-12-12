@@ -32,6 +32,8 @@ export interface ClientFormValues {
   restrict_access?: boolean;
   allowed_groups?: string[];
   allowed_users?: string[];
+  backchannel_logout_uri?: string;
+  backchannel_logout_session_required?: boolean;
 }
 
 export const GRANT_TYPE_OPTIONS = [
@@ -90,6 +92,8 @@ export function toClientRequest(values: ClientFormValues) {
     trust_device_enabled: nullIfEmpty(rest.trust_device_enabled),
     trust_device_expiration: nullIfEmpty(rest.trust_device_expiration),
     restrict_access: !!restrict_access,
+    backchannel_logout_uri: rest.backchannel_logout_uri ?? "",
+    backchannel_logout_session_required: !!rest.backchannel_logout_session_required,
     allowed_groups: allowed_groups ?? [],
     allowed_users: allowed_users ?? [],
     redirect_uris: redirect_uris.map((uri) => uri.value),
