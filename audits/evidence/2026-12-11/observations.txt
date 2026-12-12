@@ -1,0 +1,106 @@
+Loopback HTTP observations for 1890138 on 2026-12-11 (America/Los_Angeles)
+Each profile used a fresh database, generated keys and a temporary administrator.
+Only selected response fields are shown. Query strings, generated path IDs,
+credentials, token values, message bodies and cookie values were omitted.
+
+HTTP lines give the method, path, status, Cache-Control, X-Frame-Options,
+X-Content-Type-Options and presence of a nonce in Content-Security-Policy.
+Client update tuples give the event name, expected target match, actor ID
+presence and nonempty detail presence. Denial tuples give the event name,
+detail field names and flow. Invitation event lists are filtered to the
+current email invitation. The SMTP stub accepted the initial delivery,
+returned 451 on the first retry and accepted the second retry. The local
+confidential client acknowledged its logout callback with 204.
+
+RS256 bcrypt
+GET /oauth2/.well-known/openid-configuration 200 no-store DENY nosniff CSP nonce: True
+Issuer matches: True algorithms: ['RS256'] logout: True True
+GET /oauth2/.well-known/jwks.json 200 no-store DENY nosniff CSP nonce: True
+JWKS [('RS256', 'RSA', ['alg', 'e', 'kid', 'kty', 'n', 'use'])]
+GET /admin/api/signup-invites 401 no-store DENY nosniff CSP nonce: True
+GET /account/api/apps 401 no-store DENY nosniff CSP nonce: True
+POST /oauth2/token 200 no-store DENY nosniff CSP nonce: True
+access_token RS256 kid matches: True
+id_token RS256 kid matches: True
+POST /admin/api/signup-invites 201 no-store DENY nosniff CSP nonce: True
+GET /oauth2/invite 303 no-store DENY nosniff CSP nonce: True
+Cookie __Host-autentico_signup_invite Path=/; Max-Age=1800; HttpOnly; Secure; SameSite=Lax referrer no-referrer redirect is ID only: True
+GET /admin/api/signup-invites 200 no-store DENY nosniff CSP nonce: True
+List after opening active 0 secret absent True
+DELETE /admin/api/signup-invites/<id> 204 no-store DENY nosniff CSP nonce: True
+GET /oauth2/invite 410 no-store DENY nosniff CSP nonce: True
+Cookie absent True
+PUT /admin/api/settings 204 no-store DENY nosniff CSP nonce: True
+POST /admin/api/signup-invites 201 no-store DENY nosniff CSP nonce: True
+Email invite fields: ['id']
+GET /admin/api/audit-logs 200 no-store DENY nosniff CSP nonce: True
+Invitation events ['signup_invite_created']
+GET /oauth2/invite 303 no-store DENY nosniff CSP nonce: True
+POST /admin/api/signup-invites/<id>/retry 502 no-store DENY nosniff CSP nonce: True
+GET /admin/api/audit-logs 200 no-store DENY nosniff CSP nonce: True
+Invitation events ['signup_invite_created']
+GET /oauth2/invite 410 no-store DENY nosniff CSP nonce: True
+POST /admin/api/signup-invites/<id>/retry 204 no-store DENY nosniff CSP nonce: True
+GET /admin/api/audit-logs 200 no-store DENY nosniff CSP nonce: True
+Invitation events ['signup_invite_created', 'signup_invite_resent']
+Accepted locally 2
+POST /admin/api/clients 201 no-store DENY nosniff CSP nonce: True
+POST /oauth2/token 200 no-store DENY nosniff CSP nonce: True
+PUT /admin/api/clients/local-app 200 no-store DENY nosniff CSP nonce: True
+Restricted, empty lists True [] []
+GET /admin/api/audit-logs 200 no-store DENY nosniff CSP nonce: True
+Client update details [('client_updated', True, True, False)]
+POST /oauth2/token 400 no-store DENY nosniff CSP nonce: True
+After removal invalid_grant
+GET /admin/api/audit-logs 200 no-store DENY nosniff CSP nonce: True
+Denial details [('client_access_denied', ['flow', 'user_id'], 'refresh_token')]
+POST /admin/api/users/<id>/revoke-sessions 204 no-store DENY nosniff CSP nonce: True
+GET /admin/api/signup-invites 401 no-store DENY nosniff CSP nonce: True
+Callbacks: 1
+Logout RS256 logout+jwt aud local-app sid matches True lifetime 120 claims ['aud', 'events', 'exp', 'iat', 'iss', 'jti', 'sid', 'sub'] events ['http://schemas.openid.net/event/backchannel-logout']
+ML-DSA-65 argon2id
+GET /oauth2/.well-known/openid-configuration 200 no-store DENY nosniff CSP nonce: True
+Issuer matches: True algorithms: ['ML-DSA-65'] logout: True True
+GET /oauth2/.well-known/jwks.json 200 no-store DENY nosniff CSP nonce: True
+JWKS [('ML-DSA-65', 'AKP', ['alg', 'kid', 'kty', 'pub', 'use'])]
+GET /admin/api/signup-invites 401 no-store DENY nosniff CSP nonce: True
+GET /account/api/apps 401 no-store DENY nosniff CSP nonce: True
+POST /oauth2/token 200 no-store DENY nosniff CSP nonce: True
+access_token ML-DSA-65 kid matches: True
+id_token ML-DSA-65 kid matches: True
+POST /admin/api/signup-invites 201 no-store DENY nosniff CSP nonce: True
+GET /oauth2/invite 303 no-store DENY nosniff CSP nonce: True
+Cookie __Host-autentico_signup_invite Path=/; Max-Age=1800; HttpOnly; Secure; SameSite=Lax referrer no-referrer redirect is ID only: True
+GET /admin/api/signup-invites 200 no-store DENY nosniff CSP nonce: True
+List after opening active 0 secret absent True
+DELETE /admin/api/signup-invites/<id> 204 no-store DENY nosniff CSP nonce: True
+GET /oauth2/invite 410 no-store DENY nosniff CSP nonce: True
+Cookie absent True
+PUT /admin/api/settings 204 no-store DENY nosniff CSP nonce: True
+POST /admin/api/signup-invites 201 no-store DENY nosniff CSP nonce: True
+Email invite fields: ['id']
+GET /admin/api/audit-logs 200 no-store DENY nosniff CSP nonce: True
+Invitation events ['signup_invite_created']
+GET /oauth2/invite 303 no-store DENY nosniff CSP nonce: True
+POST /admin/api/signup-invites/<id>/retry 502 no-store DENY nosniff CSP nonce: True
+GET /admin/api/audit-logs 200 no-store DENY nosniff CSP nonce: True
+Invitation events ['signup_invite_created']
+GET /oauth2/invite 410 no-store DENY nosniff CSP nonce: True
+POST /admin/api/signup-invites/<id>/retry 204 no-store DENY nosniff CSP nonce: True
+GET /admin/api/audit-logs 200 no-store DENY nosniff CSP nonce: True
+Invitation events ['signup_invite_created', 'signup_invite_resent']
+Accepted locally 2
+POST /admin/api/clients 201 no-store DENY nosniff CSP nonce: True
+POST /oauth2/token 200 no-store DENY nosniff CSP nonce: True
+PUT /admin/api/clients/local-app 200 no-store DENY nosniff CSP nonce: True
+Restricted, empty lists True [] []
+GET /admin/api/audit-logs 200 no-store DENY nosniff CSP nonce: True
+Client update details [('client_updated', True, True, False)]
+POST /oauth2/token 400 no-store DENY nosniff CSP nonce: True
+After removal invalid_grant
+GET /admin/api/audit-logs 200 no-store DENY nosniff CSP nonce: True
+Denial details [('client_access_denied', ['flow', 'user_id'], 'refresh_token')]
+POST /admin/api/users/<id>/revoke-sessions 204 no-store DENY nosniff CSP nonce: True
+GET /admin/api/signup-invites 401 no-store DENY nosniff CSP nonce: True
+Callbacks: 1
+Logout ML-DSA-65 logout+jwt aud local-app sid matches True lifetime 120 claims ['aud', 'events', 'exp', 'iat', 'iss', 'jti', 'sid', 'sub'] events ['http://schemas.openid.net/event/backchannel-logout']
