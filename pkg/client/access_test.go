@@ -441,3 +441,23 @@ func TestHandlers_InvalidAccessMetadata(t *testing.T) {
 	_, err := ClientByClientIDIncludingDisabled("new")
 	require.Error(t, err)
 }
+
+func TestUpdateClientPolicyDetail(t *testing.T) {
+	seedAccessFixtures(t)
+	createAccessClient(t, "app", ClientCreateRequest{})
+	users := []string{"u-member", "u-direct"}
+	detail, err := updateClientWithDetail("app", ClientUpdateRequest{AllowedUsers: &users, RestrictAccess: boolPtr(true)})
+	require.NoError(t, err)
+	require.Equal(t, map[string]string{"restrict_access": "enabled", "allowed_users": "changed"}, detail)
+
+	users = []string{"u-direct", "u-member", "u-direct"}
+	detail, err = updateClientWithDetail("app", ClientUpdateRequest{AllowedUsers: &users, RestrictAccess: boolPtr(true)})
+	require.NoError(t, err)
+	require.Empty(t, detail, "duplicates and reordering leave the policy unchanged")
+
+	users = []string{"unknown"}
+	detail, err = updateClientWithDetail("app", ClientUpdateRequest{AllowedUsers: &users, RestrictAccess: boolPtr(false)})
+	require.ErrorIs(t, err, ErrInvalidAccess)
+	require.Nil(t, detail)
+	require.True(t, loadClient(t, "app").RestrictAccess)
+}

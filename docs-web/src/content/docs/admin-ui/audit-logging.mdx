@@ -52,7 +52,10 @@ When retention is set to `0` or empty, audit events are not recorded at all. The
 | `backchannel_logout_failed` | client | A back-channel Logout Token could not be delivered; `reason` holds a failure category such as `queue full` or an HTTP status |
 | `token_revoked` | token | Token revoked |
 | `client_created` | client | OAuth2 client registered |
-| `client_updated` | client | OAuth2 client updated |
+| `client_updated` | client | Changes to `restrict_access` show `enabled` or `disabled`. Changes to `allowed_users` and `allowed_groups` show `changed` without listing members. Other edits leave the detail empty. |
+| `signup_invite_rotated` | signup_invite | An admin retried delivery, invalidating the previous link. |
+| `signup_invite_resent` | signup_invite | The mail server accepted the replacement invitation. This includes a 502 response if closing the SMTP session then failed. |
+| `signup_invite_delivery_failed` | signup_invite | The retry failed with `smtp_failure`. The previous link remains invalid. |
 | `client_deleted` | client | OAuth2 client deleted |
 | `client_access_denied` | client | A restricted client refused a user; details hold `user_id` and `flow` |
 | `settings_updated` | settings | System settings changed |

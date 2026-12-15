@@ -66,6 +66,12 @@ in one transaction, so a rejected request changes nothing.
 
 ## 6. Audit
 
+For admin updates, compare supplied access fields with the stored policy inside
+the writer transaction. After commit, `client_updated` includes only changes to
+`restrict_access` (`enabled` or `disabled`), `allowed_groups` or `allowed_users`
+(`changed`). Ordering and duplicate entries have no effect. Rejected updates
+emit no success event. Never include members, names, secrets or URLs.
+
 Every refusal emits `client_access_denied` targeting the client, with the user as
 actor and details limited to `user_id` and `flow` (the primary login method,
 `sso`, `consent`, `device_code`, `forward_auth` or the grant type). Group names

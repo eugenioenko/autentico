@@ -171,6 +171,7 @@ func TestSMTPTimeoutReleasesStalledConnections(t *testing.T) {
 				var timeout net.Error
 				require.ErrorAs(t, err, &timeout)
 				require.True(t, timeout.Timeout())
+				require.Equal(t, stage == "QUIT", SMTPAccepted(err))
 			case <-time.After(2 * time.Second):
 				t.Fatal("SMTP deadline did not terminate delivery")
 			}

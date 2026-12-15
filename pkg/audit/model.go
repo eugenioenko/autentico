@@ -22,6 +22,7 @@ type Actor interface {
 type TargetType string
 
 const (
+	TargetSignupInvite TargetType = "signup_invite"
 	TargetUser         TargetType = "user"
 	TargetClient       TargetType = "client"
 	TargetSession      TargetType = "session"
@@ -117,6 +118,10 @@ const (
 	EventGroupClaimDeleted      Event = "group_claim_deleted"
 	EventUserClaimUpserted      Event = "user_claim_upserted"
 	EventUserClaimDeleted       Event = "user_claim_deleted"
+
+	EventSignupInviteRotated        Event = "signup_invite_rotated"
+	EventSignupInviteResent         Event = "signup_invite_resent"
+	EventSignupInviteDeliveryFailed Event = "signup_invite_delivery_failed"
 
 	EventBackchannelLogoutFailed Event = "backchannel_logout_failed"
 )

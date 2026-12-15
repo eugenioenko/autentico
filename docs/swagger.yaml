@@ -870,6 +870,12 @@ definitions:
       message:
         type: string
     type: object
+  model.ApiResponse-any:
+    properties:
+      data: {}
+      error:
+        $ref: '#/definitions/model.ApiError'
+    type: object
   model.ApiResponse-array_forwardauth_App:
     properties:
       data:
@@ -2482,12 +2488,9 @@ paths:
     put:
       consumes:
       - application/json
-      description: 'Updates a registered client. Also available at /oauth2/register/{client_id}.
-        Per-client override fields (access_token_expiration, refresh_token_expiration,
-        authorization_code_expiration, allow_self_signup, sso_session_idle_timeout,
-        trust_device_enabled, trust_device_expiration): omitting a field keeps the
-        stored override, null clears it so the global setting applies, and a value
-        sets it.'
+      description: |-
+        Updates a registered client. Also available at /oauth2/register/{client_id}. Per-client override fields (access_token_expiration, refresh_token_expiration, authorization_code_expiration, allow_self_signup, sso_session_idle_timeout, trust_device_enabled, trust_device_expiration): omitting a field keeps the stored override, null clears it so the global setting applies, and a value sets it.
+        The client_updated audit event identifies changed access policy fields without listing members.
       parameters:
       - description: Client ID
         in: path
@@ -3681,6 +3684,8 @@ paths:
       - signup invites
   /admin/api/signup-invites/{id}/retry:
     post:
+      description: The old link expires on rotation even if email delivery fails.
+        Rotation and delivery are audited separately.
       parameters:
       - description: Invitation ID
         in: path
@@ -3690,10 +3695,28 @@ paths:
       responses:
         "204":
           description: No Content
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/model.ApiResponse-any'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/model.ApiResponse-any'
         "409":
           description: Conflict
           schema:
-            $ref: '#/definitions/model.ApiError'
+            $ref: '#/definitions/model.ApiResponse-any'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/model.ApiResponse-any'
+        "502":
+          description: Bad Gateway
+          schema:
+            $ref: '#/definitions/model.ApiResponse-any'
+      security:
+      - AdminAuth: []
       summary: Rotate and resend a pending email invitation
       tags:
       - signup invites
@@ -4625,12 +4648,9 @@ paths:
     put:
       consumes:
       - application/json
-      description: 'Updates a registered client. Also available at /oauth2/register/{client_id}.
-        Per-client override fields (access_token_expiration, refresh_token_expiration,
-        authorization_code_expiration, allow_self_signup, sso_session_idle_timeout,
-        trust_device_enabled, trust_device_expiration): omitting a field keeps the
-        stored override, null clears it so the global setting applies, and a value
-        sets it.'
+      description: |-
+        Updates a registered client. Also available at /oauth2/register/{client_id}. Per-client override fields (access_token_expiration, refresh_token_expiration, authorization_code_expiration, allow_self_signup, sso_session_idle_timeout, trust_device_enabled, trust_device_expiration): omitting a field keeps the stored override, null clears it so the global setting applies, and a value sets it.
+        The client_updated audit event identifies changed access policy fields without listing members.
       parameters:
       - description: Client ID
         in: path

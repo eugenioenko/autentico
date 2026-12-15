@@ -1,7 +1,9 @@
 package client
 
 import (
+	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 
 	"github.com/eugenioenko/autentico/pkg/db"
@@ -17,10 +19,16 @@ func resolveOptional[T any](o Optional[T], current *T) *T {
 }
 
 func UpdateClient(clientID string, req ClientUpdateRequest) error {
+	// Client access §6: callers outside the HTTP handler do not emit audit events.
+	_, err := updateClientWithDetail(clientID, req)
+	return err
+}
+
+func updateClientWithDetail(clientID string, req ClientUpdateRequest) (map[string]string, error) {
 	// Get existing client to preserve values
 	c, err := ClientByClientIDIncludingDisabled(clientID)
 	if err != nil {
-		return err
+		return nil, err
 	}
 
 	newName := c.ClientName
@@ -66,7 +74,7 @@ func UpdateClient(clientID string, req ClientUpdateRequest) error {
 	// RFC 7591 §2 / §3.2.2: updates cannot contradict the immutable client type.
 	_, newAuthMethod, err = resolveClientAuthentication(c.ClientType, newAuthMethod)
 	if err != nil {
-		return err
+		return nil, err
 	}
 
 	newIsActive := c.IsActive
@@ -117,7 +125,7 @@ func UpdateClient(clientID string, req ClientUpdateRequest) error {
 		newBackchannelSessionRequired = *req.BackchannelLogoutSessionRequired
 	}
 	if err := validateBackchannelLogoutURI(newBackchannelURI, c.ClientType); err != nil {
-		return err
+		return nil, err
 	}
 
 	// Per-client overrides: omitted keeps the stored value; null clears it (NULL inherits global); a value sets it.
@@ -131,7 +139,7 @@ func UpdateClient(clientID string, req ClientUpdateRequest) error {
 
 	access := accessUpdate{restrict: req.RestrictAccess, groups: req.AllowedGroups, users: req.AllowedUsers}
 	if err := validateAccessUpdate(access); err != nil {
-		return err
+		return nil, err
 	}
 
 	query := `
@@ -160,13 +168,15 @@ func UpdateClient(clientID string, req ClientUpdateRequest) error {
 			backchannel_logout_uri = ?,
 			backchannel_logout_session_required = ?,
 			updated_at = CURRENT_TIMESTAMP
-		WHERE client_id = ?`
+		WHERE client_id = ? RETURNING restrict_access`
 	tx, err := db.GetDB().Begin()
 	if err != nil {
-		return fmt.Errorf("failed to update client: %v", err)
+		return nil, fmt.Errorf("failed to update client: %v", err)
 	}
 	defer func() { _ = tx.Rollback() }()
-	_, err = tx.Exec(query,
+	// Client access §§5–6: read the flag under the writer lock, before writeAccess.
+	var restricted bool
+	err = tx.QueryRow(query,
 		newName, newRedirectURIs, newPostLogoutRedirectURIs, newGrantTypes,
 		newResponseTypes, newScopes, newAuthMethod, newIsActive,
 		accessTokenExpiration, refreshTokenExpiration,
@@ -176,15 +186,25 @@ func UpdateClient(clientID string, req ClientUpdateRequest) error {
 		newDescription, newLogoURI, newClientURI, newShowInAccount,
 		newBackchannelURI, newBackchannelSessionRequired,
 		clientID,
-	)
+	).Scan(&restricted)
+	// Client access §5: a concurrently removed client cannot be updated.
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, ErrClientNotFound
+	}
 	if err != nil {
-		return fmt.Errorf("failed to update client: %v", err)
+		return nil, fmt.Errorf("failed to update client: %v", err)
+	}
+	detail, err := accessDetailTx(tx, clientID, restricted, access)
+	// Client access §6: no partial policy summary on a failed read or write.
+	if err != nil {
+		return nil, err
 	}
 	if err := writeAccess(tx, clientID, access); err != nil {
-		return err
+		return nil, err
 	}
 	if err := tx.Commit(); err != nil {
-		return fmt.Errorf("failed to update client: %v", err)
+		return nil, fmt.Errorf("failed to update client: %v", err)
 	}
-	return nil
+	// Client access §6: expose changes only once the full update commits.
+	return detail, nil
 }

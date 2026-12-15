@@ -151,12 +151,24 @@ func HandleCreate(w http.ResponseWriter, r *http.Request) {
 
 // HandleRetry godoc
 // @Summary Rotate and resend a pending email invitation
+// @Description The old link expires on rotation even if email delivery fails. Rotation and delivery are audited separately.
+// @Security AdminAuth
 // @Tags signup invites
 // @Param id path string true "Invitation ID"
 // @Success 204
-// @Failure 409 {object} model.ApiError
+// @Failure 400 {object} model.ApiResponse[any]
+// @Failure 403 {object} model.ApiResponse[any]
+// @Failure 409 {object} model.ApiResponse[any]
+// @Failure 500 {object} model.ApiResponse[any]
+// @Failure 502 {object} model.ApiResponse[any]
 // @Router /admin/api/signup-invites/{id}/retry [post]
 func HandleRetry(w http.ResponseWriter, r *http.Request) {
+	// Signup invitations §4: identify the administrator before rotating a secret.
+	actor := middleware.UserFromContext(r.Context())
+	if actor == nil {
+		utils.ErrorResponse(w, "Admin required", http.StatusForbidden)
+		return
+	}
 	if config.Get().SmtpHost == "" {
 		utils.ErrorResponse(w, "Configure SMTP before sending", 400)
 		return
@@ -177,11 +189,24 @@ func HandleRetry(w http.ResponseWriter, r *http.Request) {
 		utils.ErrorResponse(w, "Could not rotate invite", 500)
 		return
 	}
-	if err = email.SendSignupInvite(address, inviteURL(raw)); err != nil {
+	// Signup invitations §§1,4: rotation commits before delivery, even if SMTP fails.
+	ip := utils.GetClientIP(r)
+	audit.Log(audit.EventSignupInviteRotated, actor, audit.TargetSignupInvite, id, nil, ip)
+	err = email.SendSignupInvite(address, inviteURL(raw))
+	// RFC 5321 §6.1: a positive DATA reply establishes SMTP acceptance.
+	if !email.SMTPAccepted(err) {
+		// Signup invitations §4: SMTP errors may contain the address or message.
+		audit.Log(audit.EventSignupInviteDeliveryFailed, actor, audit.TargetSignupInvite, id, audit.Detail("reason", "smtp_failure"), ip)
 		utils.ErrorResponse(w, "Email delivery failed. Retry from the invitation list.", 502)
 		return
 	}
-	audit.Log("signup_invite_resent", middleware.UserFromContext(r.Context()), "signup_invite", id, nil, utils.GetClientIP(r))
+	audit.Log(audit.EventSignupInviteResent, actor, audit.TargetSignupInvite, id, nil, ip)
+	// RFC 5321 §4.1.1.10: preserve the gateway error without suggesting
+	// another rotation after the mail server already accepted this link.
+	if err != nil {
+		utils.ErrorResponse(w, "Mail server accepted the invitation but closing the SMTP session failed.", http.StatusBadGateway)
+		return
+	}
 	w.WriteHeader(http.StatusNoContent)
 }
 

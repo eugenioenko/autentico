@@ -13,6 +13,20 @@ import (
 
 const smtpOperationTimeout = 30 * time.Second
 
+// RFC 5321 §§4.1.1.4, 4.1.1.10: a QUIT error follows successful DATA.
+// Preserve the underlying error for callers that handle transport timeouts.
+type quitError struct{ error }
+
+func (e *quitError) Unwrap() error { return e.error }
+
+// SMTPAccepted reports whether a send finished the DATA transaction with a
+// positive reply. Acceptance by the server does not guarantee inbox delivery.
+func SMTPAccepted(err error) bool {
+	// RFC 5321 §6.1: acceptance transfers responsibility before QUIT.
+	var quit *quitError
+	return err == nil || errors.As(err, &quit)
+}
+
 // sendMailWithTimeout follows net/smtp.SendMail's STARTTLS and envelope flow,
 // with bounded connection setup and per-command I/O (RFC 5321 §4.5.3.2).
 // Optional roots support isolated certificate tests; production uses
@@ -88,5 +102,9 @@ func sendMailWithTimeout(addr string, auth smtp.Auth, from string, to []string, 
 		return err
 	}
 	// RFC 5321 §4.1.1.10: a stalled QUIT reply also has a finite deadline.
-	return operation(client.Quit)
+	if err := operation(client.Quit); err != nil {
+		return &quitError{err}
+	}
+	// RFC 5321 §4.1.1.10: the server acknowledged QUIT.
+	return nil
 }
