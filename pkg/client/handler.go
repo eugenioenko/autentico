@@ -118,6 +118,7 @@ func writeClientInfo(w http.ResponseWriter, c *Client, status int) {
 // HandleUpdateClient handles PUT /oauth2/register/{client_id} (RFC 7591) and PUT /admin/api/clients/{client_id}
 // @Summary Update client information
 // @Description Updates a registered client. Also available at /oauth2/register/{client_id}. Per-client override fields (access_token_expiration, refresh_token_expiration, authorization_code_expiration, allow_self_signup, sso_session_idle_timeout, trust_device_enabled, trust_device_expiration): omitting a field keeps the stored override, null clears it so the global setting applies, and a value sets it.
+// @Description The client_updated audit event identifies changed access policy fields without listing members.
 // @Tags admin-client
 // @Accept json
 // @Produce json
@@ -156,7 +157,7 @@ func HandleUpdateClient(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	err := UpdateClient(clientID, request)
+	detail, err := updateClientWithDetail(clientID, request)
 	if err != nil {
 		// RFC 7591 §3.2.2: reject contradictory authentication metadata.
 		if errors.Is(err, ErrInvalidClientMetadata) || errors.Is(err, ErrInvalidAccess) {
@@ -173,7 +174,7 @@ func HandleUpdateClient(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	audit.Log(audit.EventClientUpdated, audit.ActorFromRequest(r), audit.TargetClient, clientID, nil, utils.GetClientIP(r))
+	audit.Log(audit.EventClientUpdated, audit.ActorFromRequest(r), audit.TargetClient, clientID, detail, utils.GetClientIP(r))
 	updated, err := ClientByClientIDIncludingDisabled(clientID)
 	if errors.Is(err, ErrClientNotFound) {
 		utils.WriteErrorResponse(w, http.StatusNotFound, "invalid_client", "Client not found")

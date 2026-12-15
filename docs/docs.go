@@ -1508,7 +1508,7 @@ const docTemplate = `{
                         "AdminAuth": []
                     }
                 ],
-                "description": "Updates a registered client. Also available at /oauth2/register/{client_id}. Per-client override fields (access_token_expiration, refresh_token_expiration, authorization_code_expiration, allow_self_signup, sso_session_idle_timeout, trust_device_enabled, trust_device_expiration): omitting a field keeps the stored override, null clears it so the global setting applies, and a value sets it.",
+                "description": "Updates a registered client. Also available at /oauth2/register/{client_id}. Per-client override fields (access_token_expiration, refresh_token_expiration, authorization_code_expiration, allow_self_signup, sso_session_idle_timeout, trust_device_enabled, trust_device_expiration): omitting a field keeps the stored override, null clears it so the global setting applies, and a value sets it.\nThe client_updated audit event identifies changed access policy fields without listing members.",
                 "consumes": [
                     "application/json"
                 ],
@@ -3387,6 +3387,12 @@ const docTemplate = `{
         },
         "/admin/api/signup-invites/{id}/retry": {
             "post": {
+                "security": [
+                    {
+                        "AdminAuth": []
+                    }
+                ],
+                "description": "The old link expires on rotation even if email delivery fails. Rotation and delivery are audited separately.",
                 "tags": [
                     "signup invites"
                 ],
@@ -3404,10 +3410,34 @@ const docTemplate = `{
                     "204": {
                         "description": "No Content"
                     },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/model.ApiResponse-any"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/model.ApiResponse-any"
+                        }
+                    },
                     "409": {
                         "description": "Conflict",
                         "schema": {
-                            "$ref": "#/definitions/model.ApiError"
+                            "$ref": "#/definitions/model.ApiResponse-any"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/model.ApiResponse-any"
+                        }
+                    },
+                    "502": {
+                        "description": "Bad Gateway",
+                        "schema": {
+                            "$ref": "#/definitions/model.ApiResponse-any"
                         }
                     }
                 }
@@ -4791,7 +4821,7 @@ const docTemplate = `{
                         "AdminAuth": []
                     }
                 ],
-                "description": "Updates a registered client. Also available at /oauth2/register/{client_id}. Per-client override fields (access_token_expiration, refresh_token_expiration, authorization_code_expiration, allow_self_signup, sso_session_idle_timeout, trust_device_enabled, trust_device_expiration): omitting a field keeps the stored override, null clears it so the global setting applies, and a value sets it.",
+                "description": "Updates a registered client. Also available at /oauth2/register/{client_id}. Per-client override fields (access_token_expiration, refresh_token_expiration, authorization_code_expiration, allow_self_signup, sso_session_idle_timeout, trust_device_enabled, trust_device_expiration): omitting a field keeps the stored override, null clears it so the global setting applies, and a value sets it.\nThe client_updated audit event identifies changed access policy fields without listing members.",
                 "consumes": [
                     "application/json"
                 ],
@@ -6351,6 +6381,15 @@ const docTemplate = `{
                 },
                 "message": {
                     "type": "string"
+                }
+            }
+        },
+        "model.ApiResponse-any": {
+            "type": "object",
+            "properties": {
+                "data": {},
+                "error": {
+                    "$ref": "#/definitions/model.ApiError"
                 }
             }
         },

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	"slices"
 	"sort"
 
 	"github.com/eugenioenko/autentico/pkg/audit"
@@ -200,6 +201,33 @@ func validateAccessUpdate(u accessUpdate) error {
 		return fmt.Errorf("%w: at most %d allowed groups and %d allowed users", ErrInvalidAccess, maxAccessEntries, maxAccessEntries)
 	}
 	return nil
+}
+
+// Client access §§5–6: compare only supplied fields with the stored policy.
+// Use the same sorted, deduplicated sets as writeAccess. Only fixed markers
+// leave the transaction, never member identifiers.
+func accessDetailTx(tx *sql.Tx, clientID string, restricted bool, u accessUpdate) (map[string]string, error) {
+	detail := make(map[string]string)
+	if u.restrict != nil && *u.restrict != restricted {
+		detail["restrict_access"] = "disabled"
+		if *u.restrict {
+			detail["restrict_access"] = "enabled"
+		}
+	}
+	if u.groups == nil && u.users == nil {
+		return detail, nil
+	}
+	lists, err := accessListsTx(tx, clientID)
+	if err != nil {
+		return nil, err
+	}
+	if u.groups != nil && !slices.Equal(lists.Groups, uniqueSorted(*u.groups)) {
+		detail["allowed_groups"] = "changed"
+	}
+	if u.users != nil && !slices.Equal(lists.Users, uniqueSorted(*u.users)) {
+		detail["allowed_users"] = "changed"
+	}
+	return detail, nil
 }
 
 // writeAccess applies an access update inside the caller's transaction.

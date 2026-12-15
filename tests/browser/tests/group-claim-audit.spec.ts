@@ -6,6 +6,9 @@ const options = [
   ['Group Deleted', 'group_deleted'], ['Group Member Added', 'group_member_added'],
   ['Group Member Removed', 'group_member_removed'], ['User Claim Upserted', 'user_claim_upserted'],
   ['User Claim Deleted', 'user_claim_deleted'],
+  ['Signup Invite Rotated', 'signup_invite_rotated'],
+  ['Signup Invite Resent', 'signup_invite_resent'],
+  ['Signup Invite Delivery Failed', 'signup_invite_delivery_failed'],
 ];
 
 test.beforeAll(async () => {
@@ -20,7 +23,7 @@ test.beforeAll(async () => {
 });
 test.afterAll(() => stopServer());
 
-test('group and claim event filters query the API and show audit entries', async ({ page }) => {
+test('group, claim and invitation event filters query the API and show audit entries', async ({ page }) => {
   await page.goto(`${BASE_URL}/admin/audit-log`);
   await page.waitForURL('**/oauth2/authorize**');
   await page.fill('#username', ADMIN_USERNAME);
