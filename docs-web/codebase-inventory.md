@@ -240,7 +240,7 @@ Source: `pkg/config/config.go` `InitBootstrap()` function.
 | `AUTENTICO_PASSKEY_REGISTRATION_COOKIE_NAME` | `autentico_passkey_registration` | Passkey-registration browser-cookie base name |
 | `AUTENTICO_FORWARD_AUTH_COOKIE_PREFIX` | `autentico_fa_` | App-session and pending-login cookie prefix |
 | `AUTENTICO_CSRF_SECURE_COOKIE` | `true` | Require HTTPS for CSRF cookie |
-| `AUTENTICO_PRIVATE_KEY` | `""` | Base64-encoded RSA private key PEM for JWT signing (RS256). Ephemeral if unset. |
+| `AUTENTICO_PRIVATE_KEY` | Required | Persistent base64-encoded PEM matching the JWT signing algorithm. |
 | `AUTENTICO_JWK_CERT_KEY_ID` | `autentico-key-1` | Key ID in JWK Set |
 | `AUTENTICO_REFRESH_TOKEN_COOKIE_NAME` | `autentico_refresh_token` | Name of the refresh token cookie |
 | `AUTENTICO_REFRESH_TOKEN_COOKIE_ONLY` | `false` | When true, refresh token is sent as HttpOnly cookie only (stripped from JSON response) |
@@ -1104,7 +1104,7 @@ From well-known configuration:
 ### 6.9 ID Token Signing
 
 - Algorithm: `RS256`
-- Key: RSA private key from `AUTENTICO_PRIVATE_KEY` (or ephemeral)
+- Key: persistent signing key from `AUTENTICO_PRIVATE_KEY`
 
 ### 6.10 RP-Initiated Logout
 

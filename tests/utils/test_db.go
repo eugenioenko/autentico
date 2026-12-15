@@ -12,6 +12,9 @@ import (
 )
 
 func WithTestDB(t *testing.T) {
+	previous := config.Bootstrap.PrivateKeyBase64
+	config.Bootstrap.PrivateKeyBase64 = SigningKey()
+	t.Cleanup(func() { config.Bootstrap.PrivateKeyBase64 = previous })
 	WithTotpKey(t)
 	_, err := db.InitTestDB()
 	if err != nil {

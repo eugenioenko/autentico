@@ -6,6 +6,7 @@ import (
 	"crypto/rand"
 	"crypto/rsa"
 	"crypto/sha3"
+	"encoding/asn1"
 	"encoding/base64"
 	"encoding/json"
 	"encoding/pem"
@@ -86,7 +87,7 @@ func envValue(content, name string) string {
 	return ""
 }
 func TestInitAlgorithms(t *testing.T) {
-	for _, alg := range []string{"RS256", "ML-DSA-65", "ml-dsa-65"} {
+	for _, alg := range []string{"RS256", "ES256", "es384", "ML-DSA-65", "ml-dsa-65"} {
 		t.Run(alg, func(t *testing.T) {
 			dir := t.TempDir()
 			args := []string{"init", "--dev"}
@@ -101,9 +102,12 @@ func TestInitAlgorithms(t *testing.T) {
 			require.NoError(t, err)
 			block, _ := pem.Decode(raw)
 			require.NotNil(t, block)
-			if alg == "RS256" {
+			switch strings.ToUpper(alg) {
+			case "RS256":
 				require.Equal(t, "RSA PRIVATE KEY", block.Type)
-			} else {
+			case "ES256", "ES384":
+				require.Equal(t, "EC PRIVATE KEY", block.Type)
+			default:
 				require.Equal(t, "ML-DSA-65 SEED", block.Type)
 				require.Len(t, block.Bytes, 32)
 			}
@@ -128,7 +132,7 @@ func TestInitAlgorithms(t *testing.T) {
 			require.True(t, os.IsNotExist(err))
 		})
 	}
-	for _, invalid := range []string{"ES256", "", "ML-DSA-87", "none"} {
+	for _, invalid := range []string{"ES512", "", "ML-DSA-87", "none"} {
 		dir := t.TempDir()
 		out, err := run(t, dir, "init", "--signing-algorithm", invalid)
 		require.Error(t, err, out)
@@ -141,6 +145,49 @@ func TestInitAlgorithms(t *testing.T) {
 	_, err = os.Stat(filepath.Join(dir, ".env"))
 	require.True(t, os.IsNotExist(err))
 }
+
+func TestStartupRequiresSigningKey(t *testing.T) {
+	// RFC 5915 §3: a SEC 1 key with a named curve Go cannot parse (secp256k1).
+	scalar := make([]byte, 32)
+	scalar[31] = 1
+	der, err := asn1.Marshal(struct {
+		Version    int
+		PrivateKey []byte
+		Curve      asn1.ObjectIdentifier `asn1:"explicit,tag:0"`
+	}{1, scalar, asn1.ObjectIdentifier{1, 3, 132, 0, 10}})
+	require.NoError(t, err)
+	unsupported := base64.StdEncoding.EncodeToString(pem.EncodeToMemory(&pem.Block{Type: "EC PRIVATE KEY", Bytes: der}))
+
+	for _, tc := range []struct{ name, alg, value string }{
+		{"missing", "RS256", ""},
+		{"undecodable", "ML-DSA-65", "invalid-base64!"},
+		{"unsupported curve", "ES256", unsupported},
+		{"unsupported curve with default algorithm", "RS256", unsupported},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			out, err := run(t, dir, "init", "--dev", "--signing-algorithm", tc.alg)
+			require.NoError(t, err, out)
+			before := readEnv(t, dir)
+			line := "AUTENTICO_PRIVATE_KEY=" + envValue(before, "AUTENTICO_PRIVATE_KEY") + "\n"
+			replacement := ""
+			if tc.value != "" {
+				replacement = "AUTENTICO_PRIVATE_KEY=" + tc.value + "\n"
+			}
+			changed := strings.Replace(before, line, replacement, 1)
+			require.True(t, before != changed, "expected to replace the signing key")
+			require.NoError(t, os.WriteFile(filepath.Join(dir, ".env"), []byte(changed), 0600))
+			for _, args := range [][]string{{"start"}, {"start", "--auto-setup"}} {
+				out, err = run(t, dir, args...)
+				require.Error(t, err, out)
+				require.Contains(t, out, "AUTENTICO_PRIVATE_KEY")
+				require.NoFileExists(t, filepath.Join(dir, "autentico.db"))
+				require.True(t, changed == readEnv(t, dir), "startup changed the configuration")
+			}
+		})
+	}
+}
+
 func start(t *testing.T, dir string, args ...string) string {
 	t.Helper()
 	return startWithEnv(t, dir, nil, args...)
@@ -174,6 +221,40 @@ func startWithEnv(t *testing.T, dir string, extraEnv []string, args ...string) s
 	}, 15*time.Second, 50*time.Millisecond)
 	return base
 }
+
+func TestAutoSetupPersistsSigningKey(t *testing.T) {
+	for _, alg := range []string{"RS256", "ES256", "ES384", "ML-DSA-65"} {
+		t.Run(alg, func(t *testing.T) {
+			dir := t.TempDir()
+			var firstJWKS []byte
+			t.Run("fresh", func(t *testing.T) {
+				base := start(t, dir, "--auto-setup", "--dev", "--signing-algorithm", alg)
+				firstJWKS = readJWKS(t, base)
+				require.Contains(t, string(firstJWKS), alg)
+			})
+			if firstJWKS == nil {
+				return // The fresh setup subtest was filtered out or failed.
+			}
+			before := readEnv(t, dir)
+			require.NotEmpty(t, envValue(before, "AUTENTICO_PRIVATE_KEY"))
+			base := start(t, dir)
+			require.JSONEq(t, string(firstJWKS), string(readJWKS(t, base)))
+			require.True(t, before == readEnv(t, dir), "startup changed the configuration")
+		})
+	}
+}
+
+func readJWKS(t *testing.T, base string) []byte {
+	t.Helper()
+	resp, err := http.Get(base + "/oauth2/.well-known/jwks.json")
+	require.NoError(t, err)
+	defer func() { _ = resp.Body.Close() }()
+	require.Equal(t, http.StatusOK, resp.StatusCode)
+	body, err := io.ReadAll(resp.Body)
+	require.NoError(t, err)
+	return body
+}
+
 func TestAutoSetupQuantum(t *testing.T) {
 	for _, tc := range []struct{ name, env, flag string }{
 		{"flag", "", "ml-dsa-65"},

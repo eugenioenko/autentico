@@ -4,11 +4,17 @@ import (
 	"testing"
 	"time"
 
-	"github.com/golang-jwt/jwt/v5"
-	"github.com/eugenioenko/autentico/pkg/key"
+	"github.com/eugenioenko/autentico/pkg/config"
 	"github.com/eugenioenko/autentico/pkg/jwtutil"
+	"github.com/eugenioenko/autentico/pkg/key"
+	testutils "github.com/eugenioenko/autentico/tests/utils"
+	"github.com/golang-jwt/jwt/v5"
 	"github.com/stretchr/testify/assert"
 )
+
+func init() {
+	config.Bootstrap.PrivateKeyBase64 = testutils.SigningKey()
+}
 
 func TestTokenValidation_Manual(t *testing.T) {
 	claims := &jwtutil.AccessTokenClaims{

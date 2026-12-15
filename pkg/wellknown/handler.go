@@ -48,7 +48,7 @@ func HandleWellKnownConfig(w http.ResponseWriter, r *http.Request) {
 		},
 		// OIDC Discovery §3: REQUIRED
 		IDTokenSigningAlgValuesSupported: []string{
-			key.Alg(), // OIDC Discovery §3: ML-DSA-only mode deviates from the RS256 MUST.
+			key.Alg(), // OIDC Discovery §3: any single non-RSA mode deviates from the RS256 MUST.
 		},
 		// RFC 8414 §2: RECOMMENDED / OPTIONAL fields
 		UserInfoEndpoint:     fmt.Sprintf("%s/userinfo", issuer),
@@ -94,7 +94,7 @@ func HandleWellKnownConfig(w http.ResponseWriter, r *http.Request) {
 
 // HandleJWKS returns the JWKS (JSON Web Key Set) for OIDC clients
 // @Summary Get JWKS
-// @Description Returns the JSON Web Key Set for verifying JWTs
+// @Description Returns the active RSA, EC or AKP public signing key for verifying JWTs
 // @Tags oauth2
 // @Accept json
 // @Produce json
@@ -108,6 +108,9 @@ func HandleJWKS(w http.ResponseWriter, r *http.Request) {
 		Kid: kMap["kid"],
 		Use: kMap["use"],
 		Alg: kMap["alg"],
+		Crv: kMap["crv"],
+		X:   kMap["x"],
+		Y:   kMap["y"],
 		Pub: kMap["pub"],
 		N:   kMap["n"],
 		E:   kMap["e"],

@@ -55,9 +55,6 @@ func TestSigningKeyLoading(t *testing.T) {
 		mismatch         bool
 	}{
 		{"seed", config.SigningAlgMLDSA65, encoded, false},
-		{"empty", config.SigningAlgMLDSA65, "", false},
-		{"bad seed", config.SigningAlgMLDSA65, EncodeMLDSASeedToBase64(seed[:3]), false},
-		{"bad encoding", config.SigningAlgMLDSA65, "!", false},
 		{"rsa", config.SigningAlgRS256, EncodeKeyToBase64(rsaKey), false},
 		{"rsa mismatch", config.SigningAlgMLDSA65, EncodeKeyToBase64(rsaKey), true},
 		{"mldsa mismatch", config.SigningAlgRS256, encoded, true},

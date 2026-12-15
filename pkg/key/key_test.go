@@ -1,11 +1,19 @@
 package key
 
 import (
-	"os"
+	"encoding/base64"
+	"encoding/pem"
 	"testing"
 
+	"github.com/eugenioenko/autentico/pkg/config"
+	testutils "github.com/eugenioenko/autentico/tests/utils"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
+
+func init() {
+	config.Bootstrap.PrivateKeyBase64 = testutils.SigningKey()
+}
 
 func TestGetPrivateKey(t *testing.T) {
 	pk := GetPrivateKey()
@@ -49,7 +57,7 @@ func TestEncodeKeyToBase64(t *testing.T) {
 func TestDecodeBase64PEM(t *testing.T) {
 	pk := GetPrivateKey()
 	encoded := EncodeKeyToBase64(pk)
-	
+
 	decoded := decodeBase64PEM(encoded)
 	assert.NotNil(t, decoded)
 	assert.Equal(t, pk.N, decoded.N)
@@ -61,16 +69,35 @@ func TestDecodeBase64PEM_Invalid(t *testing.T) {
 	assert.Nil(t, decodeBase64PEM("bm90LWEtcGVtLWtleQ==")) // "not-a-pem-key" in base64
 }
 
-func TestInitKeys_InvalidEnvVar(t *testing.T) {
-	// Set an invalid base64 key
-	_ = os.Setenv("AUTENTICO_RSA_PRIVATE_KEY", "invalid-base64!!!")
-	defer func() { _ = os.Unsetenv("AUTENTICO_RSA_PRIVATE_KEY") }()
-
-	// Since initKeys uses sync.Once, it might have already run.
-	// But in tests, we can't easily reset it.
-	
-	priv := GetPrivateKey()
-	assert.NotNil(t, priv)
+func TestRejectInvalidSigningKey(t *testing.T) {
+	saved := config.Bootstrap
+	t.Cleanup(func() { config.Bootstrap = saved; resetForTest(); require.NoError(t, Init()) })
+	invalidPEM := func(label string) string {
+		return base64.StdEncoding.EncodeToString(pem.EncodeToMemory(&pem.Block{Type: label, Bytes: []byte("invalid")}))
+	}
+	for _, tc := range []struct{ name, alg, value string }{
+		{"missing", "RS256", ""},
+		{"bad base64", "ES256", "!"},
+		{"bad PEM", "ES384", base64.StdEncoding.EncodeToString([]byte("not PEM"))},
+		{"unknown type", "RS256", invalidPEM("PRIVATE KEY")},
+		{"bad RSA", "RS256", invalidPEM("RSA PRIVATE KEY")},
+		{"bad EC", "ES256", invalidPEM("EC PRIVATE KEY")},
+		{"bad seed", "ML-DSA-65", EncodeMLDSASeedToBase64([]byte("short"))},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			resetForTest()
+			config.Bootstrap.JwtSigningAlg = tc.alg
+			config.Bootstrap.PrivateKeyBase64 = tc.value
+			err := Init()
+			require.ErrorContains(t, err, "AUTENTICO_PRIVATE_KEY")
+			if tc.value != "" {
+				require.NotContains(t, err.Error(), tc.value)
+			}
+			require.Nil(t, SigningKey())
+			require.Nil(t, VerificationKey())
+			require.Nil(t, PublicJWK("test"))
+		})
+	}
 }
 
 func TestDecodeBase64PEM_Error(t *testing.T) {

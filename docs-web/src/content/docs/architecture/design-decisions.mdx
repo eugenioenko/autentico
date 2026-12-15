@@ -26,9 +26,9 @@ Autentico uses SQLite (via `modernc.org/sqlite` — a pure-Go implementation, no
 
 The tradeoff: you can't run multiple Autentico instances pointing at the same SQLite file. For high-availability setups, use a load balancer with sticky sessions pointing to a single Autentico instance, or migrate to a PostgreSQL backend (not currently implemented).
 
-## RS256 for token signing
+## Default signing algorithm
 
-Tokens are signed with RSA-SHA256 (asymmetric).
+Access, ID and back-channel logout tokens use RS256 by default. New installations can [choose ECDSA](/deployment/key-generation/#choose-a-signing-algorithm) with P-256 (ES256) or P-384 (ES384) when all clients support it. Only RS256 meets the OIDC Discovery requirement.
 
 **Why:**
 - Resource servers can verify tokens using only the public key (from `/oauth2/.well-known/jwks.json`) — they never need access to the private key or to make a network call to Autentico per request

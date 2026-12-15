@@ -366,7 +366,7 @@ RFC 9700 §4.8.2: reject a verifier without an original challenge before consumi
 | §3.1.2.1 | `scope` MUST include `openid` for OIDC requests; no ID token without it | `pkg/token/handler.go` line 237 |
 | §3.1.3.3 | ID token required claims: `iss`, `sub`, `aud`, `exp`, `iat` | `pkg/token/generate.go` `GenerateIDToken` lines 96-104 |
 | §3.1.3.3 | `nonce` MUST be present in ID token if sent in auth request | `pkg/token/generate.go` lines 110-112 |
-| §3.1.3.6 | `at_hash` SHOULD be included in ID token from token endpoint | `pkg/token/generate.go` `GenerateIDToken` — computes base64url(left_half(SHA-256(access_token))) |
+| §3.1.3.6 | `at_hash` SHOULD be included in ID token from token endpoint | `pkg/token/generate.go` `GenerateIDToken` — uses the left half of the digest for the signing algorithm |
 | §3.1.3.7 | `azp` SHOULD be present when ID token has a single audience | `pkg/token/generate.go` lines 115-117 |
 | §5.1 | UserInfo standard claims scope-filtered | `pkg/userinfo/handler.go` lines 102-145 |
 | §5.3 | UserInfo `sub` MUST match ID token `sub` | `pkg/userinfo/handler.go` — both use `user.ID` / `tok.UserID` |
@@ -441,7 +441,7 @@ Note: `revocation_endpoint`, `introspection_endpoint`, and `code_challenge_metho
 | §3 | `code_challenge_methods_supported` | `pkg/wellknown/handler.go` — ✅ (Phase 3) |
 | §3 | `response_types_supported` only lists implemented flows | `pkg/wellknown/handler.go` — only `"code"` ✅ |
 | §3 | `issuer` MUST exactly match `iss` in tokens | Both use `config.GetBootstrap().AppAuthIssuer` ✅ |
-| §3 | JWKS keys: `kty`, `use`, `alg`, `kid`, `n`, `e` all present | `pkg/wellknown/handler.go` `HandleJWKS` ✅ |
+| §3 | JWKS includes `kty`, `use`, `alg`, `kid` and the public parameters for the key type | `pkg/wellknown/handler.go` `HandleJWKS` ✅ |
 
 **MUST / SHOULD / MAY compliance:**
 
@@ -1133,6 +1133,19 @@ This UI behavior introduces no protocol endpoints or discovery metadata.
 | Local signup policy | Personal and shared invitations MUST enforce revocation, expiry, address binding and remaining uses at registration. | A conditional writer transaction creates one ordinary account per use. Only an email-delivered personal invite verifies its bound address. See [signup invitations](signup-invites.md). |
 | RFC 6749 §4.1.1 and RFC 7636 §4 | Invited signup MUST preserve the account client's normal authorization and PKCE checks. | The account UI starts authorization with prompt=create. Invites add no grant type or discovery metadata. |
 
+## Optional ECDSA signing
+
+| Specification | Requirement | Status |
+| --- | --- | --- |
+| RFC 7518 §3.4 | ES256 MUST use P-256 and SHA-256. ES384 MUST use P-384 and SHA-384. | Implemented for access, ID and back-channel logout tokens |
+| RFC 7518 §6.2.1 / RFC 7517 §9.2 | EC public keys MUST include `crv` and full-width base64url `x` and `y` coordinates. Private key material MUST remain confidential. | JWKS exposes only public parameters |
+| RFC 8725 §3.1 | Each key MUST be bound to one algorithm. | Startup requires a valid persistent key matching the selected curve. Token verification accepts only the configured algorithm. |
+| OIDC Core §3.1.3.6 | ID tokens SHOULD include `at_hash` when issued with an access token. | Left half of SHA-256 for ES256 or SHA-384 for ES384, base64url encoded |
+| [OIDC Discovery §3](https://openid.net/specs/openid-connect-discovery-1_0.html#ProviderMetadata) | `id_token_signing_alg_values_supported` MUST include RS256. | ECDSA-only installations advertise only their selected algorithm and do not meet this requirement. RS256 remains the default. |
+
+`TestECDSAInstallation` in `tests/quantum` verifies discovery, JWKS, access and ID
+token signatures, `at_hash` and UserInfo with a fresh installation of each curve.
+
 ## Optional ML-DSA-65 signing
 
 The planned `draft-ietf-cose-dilithium` was published as **RFC 9964 (May 2026)**.
@@ -1144,7 +1157,7 @@ Implementation follows that published standard, particularly §§3–5; the AKP,
 | FIPS 204 §§5.2,5.3 | Pure ML-DSA-65 signing/verification; empty context; hedged signing | Implemented, opt-in at init |
 | RFC 9964 §§3–5 | MUST publish AKP public keys with alg and base64url pub; MUST NOT publish priv | Implemented |
 | RFC 9964 §4 | Seed private key MUST contain 32 bytes | Implemented in internal PEM format |
-| RFC 8725 §3.1 | MUST verify algorithms and match key type | Implemented; startup mismatch guard and strict token verification |
+| RFC 8725 §3.1 | MUST verify algorithms and match key type | Startup requires a valid persistent key for the configured algorithm. Token verification enforces the same algorithm. |
 | OIDC Discovery §3 / Core §15.1 | RS256 MUST be supported | Default RS256 compliant; ML-DSA-only mode intentionally deviates and is not OIDC-conformant |
 
 Black-box coverage: `go test -p 1 -v ./tests/quantum` builds the CLI, creates fresh
@@ -1154,7 +1167,7 @@ refresh, logout, algorithm confusion and startup mismatch rejection.
 
 The ID-token `at_hash` digest follows the [OpenID Connect Token Hash Algorithm
 Implementer's Guide 1.0 draft 00 §2](https://openid.net/specs/openid-connect-token-hash-algorithms-1_0.html#section-2):
-RS256 uses SHA-256 and ML-DSA-65 uses 64-byte SHAKE256 output, each truncated to
+RS256 and ES256 use SHA-256, ES384 uses SHA-384 and ML-DSA-65 uses 64-byte SHAKE256 output, each truncated to
 its left half before base64url encoding. Published example vectors are unit tested.
 
 

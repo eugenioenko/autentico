@@ -6,14 +6,19 @@ import (
 	"testing"
 	"time"
 
-	"github.com/golang-jwt/jwt/v5"
 	"github.com/eugenioenko/autentico/pkg/config"
 	"github.com/eugenioenko/autentico/pkg/key"
 	"github.com/eugenioenko/autentico/pkg/user"
+	"github.com/golang-jwt/jwt/v5"
 
+	testutils "github.com/eugenioenko/autentico/tests/utils"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
+
+func init() {
+	config.Bootstrap.PrivateKeyBase64 = testutils.SigningKey()
+}
 
 func TestGenerateTokens(t *testing.T) {
 	config.Values.AuthAccessTokenExpiration = 15 * time.Minute

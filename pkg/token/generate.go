@@ -3,6 +3,7 @@ package token
 import (
 	"crypto/sha256"
 	"crypto/sha3"
+	"crypto/sha512"
 	"encoding/base64"
 	"fmt"
 	"net/http"
@@ -184,7 +185,7 @@ func GenerateIDToken(user user.User, sessionID string, nonce string, scope strin
 	}
 
 	// OIDC Core §3.1.3.6: at_hash is the base64url encoding of the left-most half of the
-	// hash of the access token value. SHA-256 is used for RS256 signed tokens.
+	// hash of the access token value. RS256 and ES256 use SHA-256, ES384 uses SHA-384.
 	if accessToken != "" {
 		claims["at_hash"] = accessTokenHash(accessToken, key.Alg())
 	}
@@ -328,6 +329,11 @@ func SetRefreshTokenCookie(w http.ResponseWriter, refreshToken string) {
 // Algorithm Implementer's Guide 1.0 draft 00 §2, Table 1: ML-DSA uses 64-byte
 // SHAKE256, then the left half. This does not change the pure JWS signing mode.
 func accessTokenHash(accessToken, alg string) string {
+	// OIDC Core §3.1.3.6 / RFC 7518 §3.4: use the left half of SHA-384 for ES384.
+	if alg == config.SigningAlgES384 {
+		digest := sha512.Sum384([]byte(accessToken))
+		return base64.RawURLEncoding.EncodeToString(digest[:sha512.Size384/2])
+	}
 	if alg == config.SigningAlgMLDSA65 {
 		digest := sha3.SumSHAKE256([]byte(accessToken), 64)
 		return base64.RawURLEncoding.EncodeToString(digest[:32])

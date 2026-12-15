@@ -27,8 +27,11 @@ type JWKSResponse struct {
 
 // JWK represents a single JSON Web Key
 type JWK struct {
+	Crv string `json:"crv,omitempty"` // EC curve (P-256 or P-384)
+	X   string `json:"x,omitempty"`   // EC x coordinate (base64url)
+	Y   string `json:"y,omitempty"`   // EC y coordinate (base64url)
 	Pub string `json:"pub,omitempty"` // AKP public key (base64url, RFC 9964 §3)
-	Kty string `json:"kty"`           // Key Type (RSA or AKP)
+	Kty string `json:"kty"`           // Key Type (RSA, EC or AKP)
 	Kid string `json:"kid"`           // Key ID
 	Use string `json:"use"`           // Public Key Use (e.g., sig)
 	Alg string `json:"alg"`           // Algorithm (e.g., RS256)

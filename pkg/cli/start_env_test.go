@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/eugenioenko/autentico/pkg/config"
+	testutils "github.com/eugenioenko/autentico/tests/utils"
 	"github.com/joho/godotenv"
 	"github.com/stretchr/testify/require"
 	"github.com/urfave/cli/v2"
@@ -41,6 +42,7 @@ func TestRunStartEnvFile(t *testing.T) {
 				require.NoError(t, os.Unsetenv(key))
 			}
 			// Stop before opening a DB or listening, after bootstrap has loaded.
+			t.Setenv("AUTENTICO_PRIVATE_KEY", testutils.SigningKey())
 			t.Setenv("AUTENTICO_ACCESS_TOKEN_SECRET", "")
 			t.Setenv("AUTENTICO_TRUSTED_PROXIES", "")
 			if tt.processURL != "" {

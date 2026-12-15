@@ -9,11 +9,11 @@ import (
 func TestBootstrapSigningAlgorithm(t *testing.T) {
 	saved := Bootstrap
 	t.Cleanup(func() { Bootstrap = saved })
-	for _, value := range []string{"RS256", "ML-DSA-65", "ml-dsa-65", "ES256", "ML-DSA-87", "none", ""} {
+	for _, value := range []string{"RS256", "ML-DSA-65", "ml-dsa-65", "ES256", "ES384", "es256", "ES512", "ML-DSA-87", "none", ""} {
 		t.Run(value, func(t *testing.T) {
 			t.Setenv("AUTENTICO_JWT_SIGNING_ALG", value)
 			err := InitBootstrap()
-			if value == "RS256" || value == "ML-DSA-65" {
+			if value == "RS256" || value == "ES256" || value == "ES384" || value == "ML-DSA-65" {
 				require.NoError(t, err)
 				require.Equal(t, value, Bootstrap.JwtSigningAlg)
 			} else {

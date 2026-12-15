@@ -322,8 +322,7 @@ func startTotpServer(t *testing.T, path string) (string, func()) {
 	require.NoError(t, err)
 	port := listener.Addr().(*net.TCPAddr).Port
 	require.NoError(t, listener.Close())
-	// Windows runners can spend over 15 seconds starting the process and
-	// preparing its ephemeral signing key; readiness is still bounded.
+	// Windows runners can spend over 15 seconds starting the process.
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	cmd := exec.CommandContext(ctx, binary, "start")
 	cmd.Dir = filepath.Dir(path)
