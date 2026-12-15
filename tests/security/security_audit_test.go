@@ -63,8 +63,8 @@ func TestClientAccessPolicyAudit(t *testing.T) {
 	}
 }
 
-// Accept one invitation email or return a temporary SMTP failure at DATA.
-func inviteSMTP(t *testing.T, reject bool) <-chan struct{} {
+// Optionally reject DATA or close during QUIT after accepting the message.
+func inviteSMTP(t *testing.T, failAt string) <-chan struct{} {
 	t.Helper()
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	require.NoError(t, err)
@@ -102,11 +102,14 @@ func inviteSMTP(t *testing.T, reject bool) <-chan struct{} {
 					return
 				}
 				close(received)
-				if reject {
+				if failAt == "DATA" {
 					_ = tp.PrintfLine("451 private SMTP response")
 					return
 				}
 			case "QUIT":
+				if failAt == "QUIT" {
+					return
+				}
 				_ = tp.PrintfLine("221 bye")
 				return
 			}
@@ -118,15 +121,16 @@ func inviteSMTP(t *testing.T, reject bool) <-chan struct{} {
 
 func TestInviteRetryAudit(t *testing.T) {
 	for _, tc := range []struct {
-		event  string
-		status int
+		name, failAt, event string
+		status              int
 	}{
-		{"signup_invite_resent", 204},
-		{"signup_invite_delivery_failed", 502},
+		{"accepted", "", "signup_invite_resent", 204},
+		{"rejected", "DATA", "signup_invite_delivery_failed", 502},
+		{"accepted but disconnected", "QUIT", "signup_invite_resent", 502},
 	} {
-		t.Run(tc.event, func(t *testing.T) {
+		t.Run(tc.name, func(t *testing.T) {
 			testutils.WithTestDB(t)
-			received := inviteSMTP(t, tc.status == 502)
+			received := inviteSMTP(t, tc.failAt)
 			_, err := db.GetDB().Exec(`INSERT INTO signup_invites(id,token_hash,kind,delivery_method,email,max_uses,expires_at)
 				VALUES('invite',?,'personal','email','private@example.org',1,datetime('now','+1 day'))`, utils.HashToken("old-secret"))
 			require.NoError(t, err)
@@ -142,6 +146,9 @@ func TestInviteRetryAudit(t *testing.T) {
 			w := httptest.NewRecorder()
 			signupinvite.HandleRetry(w, req)
 			require.Equal(t, tc.status, w.Code)
+			if tc.failAt == "QUIT" {
+				require.Contains(t, w.Body.String(), "accepted the invitation")
+			}
 			select {
 			case <-received:
 			default:

@@ -192,13 +192,21 @@ func HandleRetry(w http.ResponseWriter, r *http.Request) {
 	// Signup invitations §§1,4: rotation commits before delivery, even if SMTP fails.
 	ip := utils.GetClientIP(r)
 	audit.Log(audit.EventSignupInviteRotated, actor, audit.TargetSignupInvite, id, nil, ip)
-	if err = email.SendSignupInvite(address, inviteURL(raw)); err != nil {
+	err = email.SendSignupInvite(address, inviteURL(raw))
+	// RFC 5321 §6.1: a positive DATA reply establishes SMTP acceptance.
+	if !email.SMTPAccepted(err) {
 		// Signup invitations §4: SMTP errors may contain the address or message.
 		audit.Log(audit.EventSignupInviteDeliveryFailed, actor, audit.TargetSignupInvite, id, audit.Detail("reason", "smtp_failure"), ip)
 		utils.ErrorResponse(w, "Email delivery failed. Retry from the invitation list.", 502)
 		return
 	}
 	audit.Log(audit.EventSignupInviteResent, actor, audit.TargetSignupInvite, id, nil, ip)
+	// RFC 5321 §4.1.1.10: preserve the gateway error without suggesting
+	// another rotation after the mail server already accepted this link.
+	if err != nil {
+		utils.ErrorResponse(w, "Mail server accepted the invitation but closing the SMTP session failed.", http.StatusBadGateway)
+		return
+	}
 	w.WriteHeader(http.StatusNoContent)
 }
 
