@@ -76,5 +76,7 @@ Clients with `backchannel_logout_session_required: true` never receive a `sub`-o
 Deactivating a single OAuth session from the admin API (`DELETE /admin/api/sessions/{id}`) does not send a Logout Token.
 
 <Aside type="note">
-Delivery is best effort. Each token is sent once, in the background, with a 5-second timeout, and redirects are not followed. Failures are recorded in the audit log as `backchannel_logout_failed`. Access and refresh tokens are revoked by Autentico regardless of delivery.
+Delivery is best effort. Each token is sent once, in the background, with a 5-second timeout, and redirects are not followed. Autentico revokes access and refresh tokens before sending notifications.
+
+Each process sends up to 8 requests at once and queues up to 256 more. When the queue fills, Autentico skips additional notifications and records `backchannel_logout_failed` with reason `queue full`. During shutdown, after handlers and cleanup finish, Autentico allows 10 seconds to finish delivery. It then cancels active requests, discards pending notifications and logs the counts.
 </Aside>

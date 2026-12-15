@@ -469,15 +469,13 @@ func TestStart(t *testing.T) {
 	testutils.WithTestDB(t)
 	ctx, cancel := context.WithCancel(context.Background())
 
-	// Start with a very short interval
-	go Start(ctx, 10*time.Millisecond, 24*time.Hour)
-
-	// Let it run for a bit
-	time.Sleep(50 * time.Millisecond)
-
-	// Cancel and ensure it stops
+	done := Start(ctx, 10*time.Millisecond, 24*time.Hour)
 	cancel()
-	time.Sleep(20 * time.Millisecond)
+	select {
+	case <-done:
+	case <-time.After(3 * time.Second):
+		t.Fatal("cleanup did not stop")
+	}
 }
 
 func TestRun_DbError(t *testing.T) {
