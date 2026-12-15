@@ -94,8 +94,10 @@ func startTestServer(t *testing.T) *TestServer {
 		t.Fatalf("Failed to seed e2e-confidential client: %v", err)
 	}
 
-	// Ensure RSA keys are loaded (generates if no file found)
-	key.GetPrivateKey()
+	config.Bootstrap.PrivateKeyBase64 = testutils.SigningKey()
+	if err := key.Init(); err != nil {
+		t.Fatal(err)
+	}
 
 	// Create an unstarted server to discover the assigned port
 	server := httptest.NewUnstartedServer(nil)

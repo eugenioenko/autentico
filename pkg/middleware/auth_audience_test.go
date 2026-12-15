@@ -6,13 +6,18 @@ import (
 	"testing"
 	"time"
 
-	"github.com/golang-jwt/jwt/v5"
 	"github.com/eugenioenko/autentico/pkg/config"
 	"github.com/eugenioenko/autentico/pkg/db"
 	"github.com/eugenioenko/autentico/pkg/key"
+	testutils "github.com/eugenioenko/autentico/tests/utils"
+	"github.com/golang-jwt/jwt/v5"
 	"github.com/rs/xid"
 	"github.com/stretchr/testify/assert"
 )
+
+func init() {
+	config.Bootstrap.PrivateKeyBase64 = testutils.SigningKey()
+}
 
 func TestAuthAudienceMiddlewareMissingAuth(t *testing.T) {
 	_, err := db.InitTestDB()

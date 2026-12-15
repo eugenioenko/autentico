@@ -94,7 +94,7 @@ func runStart(c *cli.Context, federationLogin *federation.LoginHandler) error {
 		return err
 	}
 
-	// RFC 8725 §3.1: reject key/algorithm mismatch before opening the database.
+	// RFC 8725 §3.1: require a valid signing key matching the algorithm before opening the database.
 	if err := key.Init(); err != nil {
 		return err
 	}

@@ -29,17 +29,17 @@ func TestECSigningKeys(t *testing.T) {
 			encoded, err := GenerateEncodedECKey(tc.alg)
 			require.NoError(t, err)
 			var persisted *ecdsa.PublicKey
-			for _, value := range []string{encoded, "", "!", encoded} {
+			for range 2 {
 				resetForTest()
 				config.Bootstrap.JwtSigningAlg = tc.alg
-				config.Bootstrap.PrivateKeyBase64 = value
+				config.Bootstrap.PrivateKeyBase64 = encoded
 				require.NoError(t, Init())
 				pub := VerificationKey().(*ecdsa.PublicKey)
 				require.Equal(t, tc.curve, pub.Curve)
 				if persisted == nil {
 					persisted = pub
 				}
-				require.Equal(t, value == encoded, persisted.Equal(pub))
+				require.True(t, persisted.Equal(pub))
 				require.Nil(t, GetPrivateKey())
 				require.Nil(t, GetPublicKey())
 				point, err := pub.Bytes()

@@ -8,10 +8,12 @@ import (
 
 	"github.com/eugenioenko/autentico/pkg/config"
 	"github.com/eugenioenko/autentico/pkg/model"
+	testutils "github.com/eugenioenko/autentico/tests/utils"
 	"github.com/stretchr/testify/assert"
 )
 
 func init() {
+	config.Bootstrap.PrivateKeyBase64 = testutils.SigningKey()
 	config.Bootstrap.AppURL = "http://localhost:9999"
 	config.Bootstrap.AppOAuthPath = "/oauth2"
 	config.Bootstrap.AppAuthIssuer = "http://localhost:9999/oauth2"

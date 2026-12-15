@@ -70,7 +70,7 @@ type BootstrapConfig struct {
 	AuthRefreshTokenCookieOnly        bool
 	AuthIdpSessionCookieName          string
 	AuthIdpSessionSecureCookie        bool
-	// Private key (base64-encoded PEM). If empty, an ephemeral key is used.
+	// Required signing key (base64-encoded PEM) for server startup.
 	PrivateKeyBase64 string
 	// Persistent base64 AES-256 key for TOTP seed encryption; never generated at startup.
 	TotpEncryptionKey string

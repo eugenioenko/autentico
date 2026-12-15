@@ -1139,7 +1139,7 @@ This UI behavior introduces no protocol endpoints or discovery metadata.
 | --- | --- | --- |
 | RFC 7518 §3.4 | ES256 MUST use P-256 and SHA-256. ES384 MUST use P-384 and SHA-384. | Implemented for access, ID and back-channel logout tokens |
 | RFC 7518 §6.2.1 / RFC 7517 §9.2 | EC public keys MUST include `crv` and full-width base64url `x` and `y` coordinates. Private key material MUST remain confidential. | JWKS exposes only public parameters |
-| RFC 8725 §3.1 | Each key MUST be bound to one algorithm. | Startup checks the curve and token verification accepts only the configured algorithm |
+| RFC 8725 §3.1 | Each key MUST be bound to one algorithm. | Startup requires a valid persistent key matching the selected curve. Token verification accepts only the configured algorithm. |
 | OIDC Core §3.1.3.6 | ID tokens SHOULD include `at_hash` when issued with an access token. | Left half of SHA-256 for ES256 or SHA-384 for ES384, base64url encoded |
 | [OIDC Discovery §3](https://openid.net/specs/openid-connect-discovery-1_0.html#ProviderMetadata) | `id_token_signing_alg_values_supported` MUST include RS256. | ECDSA-only installations advertise only their selected algorithm and do not meet this requirement. RS256 remains the default. |
 
@@ -1157,7 +1157,7 @@ Implementation follows that published standard, particularly §§3–5; the AKP,
 | FIPS 204 §§5.2,5.3 | Pure ML-DSA-65 signing/verification; empty context; hedged signing | Implemented, opt-in at init |
 | RFC 9964 §§3–5 | MUST publish AKP public keys with alg and base64url pub; MUST NOT publish priv | Implemented |
 | RFC 9964 §4 | Seed private key MUST contain 32 bytes | Implemented in internal PEM format |
-| RFC 8725 §3.1 | MUST verify algorithms and match key type | Implemented; startup mismatch guard and strict token verification |
+| RFC 8725 §3.1 | MUST verify algorithms and match key type | Startup requires a valid persistent key for the configured algorithm. Token verification enforces the same algorithm. |
 | OIDC Discovery §3 / Core §15.1 | RS256 MUST be supported | Default RS256 compliant; ML-DSA-only mode intentionally deviates and is not OIDC-conformant |
 
 Black-box coverage: `go test -p 1 -v ./tests/quantum` builds the CLI, creates fresh

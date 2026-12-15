@@ -24,6 +24,10 @@ import (
 	testutils "github.com/eugenioenko/autentico/tests/utils"
 )
 
+func init() {
+	config.Bootstrap.PrivateKeyBase64 = testutils.SigningKey()
+}
+
 func insertBackchannelClient(t *testing.T, clientID, uri string, sessionRequired bool) {
 	t.Helper()
 	testutils.InsertTestClient(t, clientID, []string{"https://rp.example/cb"})

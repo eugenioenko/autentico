@@ -206,10 +206,11 @@ overwrite the process environment to resolve conflicts.
 Access-token verification uses both `WithValidMethods` and an
 explicit key-function algorithm check (RFC 8725 §3.1). ID-token hints accept only
 the active algorithm, while still permitting expired hints for logout.
-A recognized key that conflicts with the selected algorithm or uses an unsupported
-EC curve causes startup to fail before opening the DB. Unknown PEM types use the undecodable-key
-ephemeral fallback.
-Missing/undecodable keys retain the ephemeral fallback for the chosen algorithm.
+`AUTENTICO_PRIVATE_KEY` is required for all signing algorithms. Only `init` and
+`start --auto-setup` generate a signing key when creating a new configuration file.
+Startup rejects missing or undecodable keys, unknown PEM types, unsupported curves,
+invalid seeds and key/algorithm mismatches before opening the database. It never
+substitutes a temporary key or repairs an existing configuration file.
 
 ECDSA uses P-256 for ES256 and P-384 for ES384 (RFC 7518 §3.4). The stored
 key is base64 of an `EC PRIVATE KEY` PEM (RFC 5915). Derive the algorithm from

@@ -85,7 +85,7 @@ func buildEnvContent(p envParams) string {
 		"# ML-DSA tokens cannot be verified by most third-party OIDC libraries.",
 		fmt.Sprintf("AUTENTICO_JWT_SIGNING_ALG=%s", p.signingAlg),
 		"# Base64 PEM: RSA PKCS#1 for RS256, EC PRIVATE KEY (SEC 1) for ES256/ES384, ML-DSA-65 SEED for ML-DSA-65.",
-		"# If unset, an ephemeral key is generated on each startup — all tokens are invalidated on restart.",
+		"# Required at startup. Back up this key and keep it stable across restarts.",
 		fmt.Sprintf("AUTENTICO_PRIVATE_KEY=%s", p.privateKeyB64),
 		"#",
 		"# Key ID included in the JWK Set (/oauth2/.well-known/jwks.json). Change if rotating keys.",

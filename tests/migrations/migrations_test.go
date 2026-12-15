@@ -32,6 +32,7 @@ import (
 
 	"github.com/eugenioenko/autentico/pkg/sqliteutil"
 	"github.com/eugenioenko/autentico/pkg/totpsecret"
+	testutils "github.com/eugenioenko/autentico/tests/utils"
 	"github.com/stretchr/testify/require"
 	_ "modernc.org/sqlite"
 )
@@ -156,6 +157,7 @@ func env(path string) []string {
 	return append(values,
 		"AUTENTICO_DB_FILE_PATH="+path,
 		"AUTENTICO_APP_URL=http://localhost:9999",
+		"AUTENTICO_PRIVATE_KEY="+testutils.SigningKey(),
 		"AUTENTICO_TOTP_ENCRYPTION_KEY="+totpKey,
 		"AUTENTICO_ACCESS_TOKEN_SECRET=migration-test-access-secret",
 		"AUTENTICO_REFRESH_TOKEN_SECRET=migration-test-refresh-secret",

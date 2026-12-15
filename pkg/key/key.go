@@ -8,9 +8,6 @@ import (
 	"encoding/base64"
 	"encoding/pem"
 	"fmt"
-	"log/slog"
-	"os"
-	"strings"
 	"sync"
 
 	"github.com/cloudflare/circl/sign/mldsa/mldsa65"
@@ -41,6 +38,11 @@ func initKeys() {
 	if !config.IsSigningAlgorithm(algorithm) {
 		// RFC 8725 §3.1: fail closed for unsupported algorithms.
 		loadErr = fmt.Errorf("unsupported signing algorithm %q", algorithm)
+		return
+	}
+	// Security invariants §JWT signing algorithm: only fresh setup may generate a key.
+	if bs.PrivateKeyBase64 == "" {
+		loadErr = fmt.Errorf("AUTENTICO_PRIVATE_KEY is required")
 		return
 	}
 	raw, decodeErr := base64.StdEncoding.DecodeString(bs.PrivateKeyBase64)
@@ -82,48 +84,19 @@ func initKeys() {
 			}
 		}
 	}
+	// Security invariants §JWT signing algorithm: reject every decoding or parsing failure.
+	if keyAlg == "" {
+		loadErr = fmt.Errorf("AUTENTICO_PRIVATE_KEY must be a valid base64-encoded signing key PEM for %s", algorithm)
+		return
+	}
 	// RFC 8725 §3.1: key and configured algorithm must agree.
-	if keyAlg != "" && keyAlg != algorithm {
+	if keyAlg != algorithm {
 		loadErr = fmt.Errorf(
 			"signing key uses %s, but AUTENTICO_JWT_SIGNING_ALG=%s; set AUTENTICO_JWT_SIGNING_ALG=%s",
 			keyAlg, algorithm, keyAlg,
 		)
 		signingKey, verificationKey, privateKey, publicKey = nil, nil, nil, nil
-		return
 	}
-	if keyAlg != "" {
-		return
-	}
-	if !isTesting() {
-		slog.Warn("AUTENTICO_PRIVATE_KEY missing or undecodable; using an ephemeral signing key; tokens will be invalidated on restart", "alg", algorithm)
-	}
-	switch algorithm {
-	case config.SigningAlgES256, config.SigningAlgES384:
-		// RFC 7518 §3.4: ephemeral keys must use the configured curve too.
-		k, err := generateECKey(algorithm)
-		if err != nil {
-			loadErr = err
-			return
-		}
-		signingKey, verificationKey = k, &k.PublicKey
-		return
-	case config.SigningAlgMLDSA65:
-		seed, err := GenerateMLDSASeed()
-		if err != nil {
-			loadErr = err
-			return
-		}
-		pk, sk := mldsa65.NewKeyFromSeed((*[mldsa65.SeedSize]byte)(seed))
-		signingKey, verificationKey = sk, pk
-		return
-	}
-	k, err := rsa.GenerateKey(rand.Reader, 2048)
-	if err != nil {
-		loadErr = err
-		return
-	}
-	privateKey, publicKey = k, &k.PublicKey
-	signingKey, verificationKey = k, &k.PublicKey
 }
 
 func SigningMethod() jwt.SigningMethod {
@@ -152,15 +125,6 @@ func GenerateMLDSASeed() ([]byte, error) {
 // EncodeMLDSASeedToBase64 uses Autentico's internal seed PEM format.
 func EncodeMLDSASeedToBase64(seed []byte) string {
 	return base64.StdEncoding.EncodeToString(pem.EncodeToMemory(&pem.Block{Type: "ML-DSA-65 SEED", Bytes: seed}))
-}
-
-func isTesting() bool {
-	for _, arg := range os.Args {
-		if strings.HasPrefix(arg, "-test.") {
-			return true
-		}
-	}
-	return false
 }
 
 // decodeBase64PEM decodes a base64-encoded PEM block into an RSA private key.

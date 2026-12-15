@@ -62,11 +62,6 @@ config = {
         }
     }
 }
-# Model an existing service-owned v2 configuration, upgraded by a root CLI.
-envpath = data / ".env"
-original_env = "# existing configuration\nAUTENTICO_REFRESH_TOKEN_SECRET=container-test-refresh\n"
-envpath.write_text(original_env)
-envpath.chmod(0o600)
 compose = temp / "compose.json"
 compose.write_text(json.dumps(config))
 base = [
@@ -99,6 +94,13 @@ def call(args, success=True, contains=None):
 
 
 try:
+    # Model an existing service-owned v2 configuration with a persistent signing
+    # key but no TOTP key, upgraded by a root CLI.
+    call(["run", "--rm", "-T", "--user", f"{os.getuid()}:{os.getgid()}", "autentico", "init"])
+    envpath = data / ".env"
+    signing_key = next(line for line in envpath.read_text().splitlines() if line.startswith("AUTENTICO_PRIVATE_KEY="))
+    original_env = f"# existing configuration\nAUTENTICO_REFRESH_TOKEN_SECRET=container-test-refresh\n{signing_key}\n"
+    envpath.write_text(original_env)
     before = dbpath.read_bytes()
     call(["run", "--rm", "-T", "autentico", "migrate", "--approve-major=15,17"], False, "AUTENTICO_TOTP_ENCRYPTION_KEY is required")
     assert dbpath.read_bytes() == before

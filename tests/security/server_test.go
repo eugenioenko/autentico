@@ -126,7 +126,10 @@ func startTestServerWithFederationClient(t *testing.T, federationClient *http.Cl
 		t.Fatalf("Failed to seed other-conf-client: %v", err)
 	}
 
-	key.GetPrivateKey()
+	config.Bootstrap.PrivateKeyBase64 = testutils.SigningKey()
+	if err := key.Init(); err != nil {
+		t.Fatal(err)
+	}
 
 	server := httptest.NewUnstartedServer(nil)
 	host := server.Listener.Addr().String()

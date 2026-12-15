@@ -9,7 +9,7 @@ Keep the following signing keys and secrets private.
 
 | Variable | Purpose |
 |---|---|
-| `AUTENTICO_PRIVATE_KEY` | Base64-encoded PEM for signing access, ID and back-channel logout tokens. See the key formats below. Clients and resource servers verify those tokens against the public key exposed at `/oauth2/.well-known/jwks.json`. If unset, an ephemeral key is generated on startup and access and ID tokens are invalidated on restart. |
+| `AUTENTICO_PRIVATE_KEY` | Required base64-encoded PEM for signing access, ID and back-channel logout tokens. See the key formats below. Clients and resource servers verify those tokens against the public key exposed at `/oauth2/.well-known/jwks.json`. |
 | `AUTENTICO_CSRF_SECRET_KEY` | HMAC secret for CSRF token signing. Protects browser-facing form submissions (login, MFA, onboarding) from cross-site request forgery. |
 | `AUTENTICO_ACCESS_TOKEN_SECRET` | Required bootstrap secret. Access token signatures use `AUTENTICO_PRIVATE_KEY`. |
 | `AUTENTICO_REFRESH_TOKEN_SECRET` | HMAC secret used to sign refresh tokens with HS256. Refresh tokens are opaque to relying parties and must not be parsed or depended on for their internal structure. |
@@ -56,7 +56,13 @@ AUTENTICO_JWT_SIGNING_ALG=ES384 autentico start --auto-setup --url https://auth.
 
 The CLI flag accepts any letter case. Environment values must match the uppercase spelling in the table. If the flag and environment disagree, auto-setup stops before writing configuration or opening the database. Installations without the setting use RS256.
 
-Keep the generated key stable across restarts. Startup rejects a recognized key that conflicts with the selected algorithm, including a mismatched EC curve. Missing or undecodable keys trigger a temporary key and a warning. Refresh tokens use a separate HS256 secret.
+Keep the generated key stable across restarts. A missing or malformed key, an unsupported PEM type or curve, or a key that does not match the configured algorithm stops startup before the database opens. Refresh tokens use a separate HS256 secret.
+
+<Aside type="caution" title="Upgrading from temporary signing keys">
+  Only `init` and `start --auto-setup` can generate a signing key, and only when creating a new configuration file. Neither command repairs a missing or invalid signing key in an existing file.
+
+  Restore the original `AUTENTICO_PRIVATE_KEY` from your secret store or backup. If the previous server used a temporary key, run `autentico init` in an empty directory with the same signing algorithm and copy only `AUTENTICO_PRIVATE_KEY` into your existing configuration. Preserve your other secrets. Access and ID tokens signed with the old temporary key will no longer verify after restart.
+</Aside>
 
 <Aside type="caution">
   Keep RS256 if you need [OIDC Discovery conformance](https://openid.net/specs/openid-connect-discovery-1_0.html#ProviderMetadata). Discovery requires RS256 and Autentico advertises only the selected algorithm. Check that all clients support your choice. Most third-party OIDC libraries cannot verify ML-DSA-65.
