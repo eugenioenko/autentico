@@ -883,7 +883,7 @@ This is analogous to the existing "public endpoints by design" decision for intr
 | MUST NOT | §2.2 | URI includes a fragment | ✅ Rejected with `invalid_client_metadata` |
 | SHOULD / MAY | §2.2 | https; http only for confidential clients when the OP allows it | ✅ https always; http only for confidential clients |
 | OPTIONAL | §2.2 | `backchannel_logout_session_required` | ✅ Stored; a `sub`-only token is never sent to such a client |
-| — | §2.3 | Send logout requests in parallel (encouraged) | ✅ One goroutine per RP |
+| — | §2.3 | Send logout requests in parallel (encouraged) | ✅ Up to 8 workers with 256 pending targets across all batches |
 | REQUIRED | §2.4 | `iss`, `aud`, `iat`, `exp`, `jti`, `events` | ✅ |
 | MUST | §2.4 | `events` member value is a JSON object, SHOULD be `{}` | ✅ `{}` |
 | MUST | §2.4 | Contains `sub` or `sid` | ✅ Always `sub`; `sid` when the logout is scoped to one IdP session |

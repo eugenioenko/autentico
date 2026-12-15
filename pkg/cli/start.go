@@ -348,7 +348,7 @@ func runStart(c *cli.Context, federationLogin *federation.LoginHandler) error {
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
 
-	cleanup.Start(ctx, cfg.CleanupInterval, cfg.CleanupRetention, func() {
+	cleanupDone := cleanup.Start(ctx, cfg.CleanupInterval, cfg.CleanupRetention, func() {
 		limiterStore.Cleanup(10 * time.Minute)
 	})
 
@@ -402,9 +402,13 @@ func runStart(c *cli.Context, federationLogin *federation.LoginHandler) error {
 	if err := srv.ListenAndServe(); err != nil && err != http.ErrServerClosed {
 		return err
 	}
-	// Handlers queue Logout Tokens after commit; let them finish before draining.
+	// Back-Channel Logout §2.3: both handlers and session expiry can queue
+	// notifications after commit. Let both producers finish before draining.
 	<-shutdownDone
-	backchannel.Wait()
+	<-cleanupDone
+	drainCtx, stopDrain := context.WithTimeout(context.Background(), 10*time.Second)
+	defer stopDrain()
+	backchannel.Drain(drainCtx)
 	return nil
 }
 

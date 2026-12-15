@@ -412,3 +412,23 @@ func TestNotify_UnreachableReasonIsCategorized(t *testing.T) {
 	require.Len(t, reasons, 1)
 	assert.Contains(t, reasons[0], "connection refused")
 }
+
+func TestNotifyConcurrentBatchesDrainAndRestart(t *testing.T) {
+	testutils.WithTestDB(t)
+	var hits atomic.Int32
+	rp := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hits.Add(1)
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	defer rp.Close()
+	target := Target{ClientID: "rp", URI: rp.URL, Subject: "user"}
+	for round := 1; round <= 2; round++ {
+		var callers sync.WaitGroup
+		for range maxConcurrent {
+			callers.Go(func() { Notify([]Target{target, target}) })
+		}
+		callers.Wait()
+		Wait()
+		require.EqualValues(t, round*2*maxConcurrent, hits.Load())
+	}
+}

@@ -1,6 +1,7 @@
 package backchannel
 
 import (
+	"context"
 	"crypto/tls"
 	"errors"
 	"fmt"
@@ -10,7 +11,6 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
-	"sync"
 	"syscall"
 	"time"
 
@@ -31,10 +31,6 @@ var httpClient = &http.Client{
 		return http.ErrUseLastResponse
 	},
 }
-
-var inflight sync.WaitGroup
-
-var slots = make(chan struct{}, maxConcurrent)
 
 // NewLogoutToken builds and signs a Logout Token per Back-Channel Logout 1.0 §2.4.
 func NewLogoutToken(t Target, now time.Time) (string, error) {
@@ -62,57 +58,35 @@ func NewLogoutToken(t Target, now time.Time) (string, error) {
 	return key.Sign(claims, TokenType)
 }
 
-// Notify delivers Logout Tokens in the background. Call it only after the
-// revoking transaction commits; a failed delivery never blocks logout.
-func Notify(targets []Target) {
-	if len(targets) == 0 {
+func deliver(ctx context.Context, t Target) {
+	err := send(ctx, t)
+	// Back-Channel Logout §2.5: cancellation is reported once by Drain.
+	if err == nil || ctx.Err() != nil {
 		return
 	}
-	inflight.Add(1)
-	go func() {
-		defer inflight.Done()
-		// Back-Channel Logout 1.0 §2.3: OPs are encouraged to send logout requests
-		// in parallel; concurrency is capped process-wide by slots.
-		for _, t := range targets {
-			slots <- struct{}{}
-			inflight.Add(1)
-			go func(t Target) {
-				defer func() {
-					<-slots
-					inflight.Done()
-				}()
-				deliver(t)
-			}(t)
-		}
-	}()
+	recordFailure(t.ClientID, err.Error())
 }
 
-// Wait blocks until in-flight deliveries finish. Each is bounded by requestTimeout.
-func Wait() { inflight.Wait() }
-
-func deliver(t Target) {
-	err := send(t)
-	if err == nil {
-		return
-	}
+func recordFailure(clientID, reason string) {
 	// Back-Channel Logout 1.0 §2.5: the OP SHOULD NOT retransmit except after
 	// recoverable errors; deliveries are sent once and failures are recorded.
-	slog.Warn("backchannel: logout delivery failed", "client_id", t.ClientID, "error", err)
-	audit.Log(audit.EventBackchannelLogoutFailed, nil, audit.TargetClient, t.ClientID,
-		audit.Detail("reason", err.Error()), "")
+	slog.Warn("backchannel: logout delivery failed", "client_id", clientID, "error", reason)
+	audit.Log(audit.EventBackchannelLogoutFailed, nil, audit.TargetClient, clientID,
+		audit.Detail("reason", reason), "")
 }
 
-func send(t Target) error {
+func send(ctx context.Context, t Target) error {
 	token, err := NewLogoutToken(t, time.Now())
+	// Back-Channel Logout §2.4: keep signing errors out of logs.
 	if err != nil {
-		return err
+		return errors.New("token signing failed")
 	}
 	// Back-Channel Logout 1.0 §2.5: HTTP POST to the registered URI with an
 	// application/x-www-form-urlencoded body carrying logout_token. The URI,
 	// including any query component (§2.2), is used exactly as registered.
 	form := url.Values{}
 	form.Set("logout_token", token)
-	req, err := http.NewRequest(http.MethodPost, t.URI, strings.NewReader(form.Encode()))
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, t.URI, strings.NewReader(form.Encode()))
 	if err != nil {
 		return errors.New("invalid backchannel_logout_uri")
 	}

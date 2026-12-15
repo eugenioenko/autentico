@@ -107,8 +107,9 @@ func deactivateExpiredMaxAgeIdpSessions() {
 
 // Start launches a background goroutine that calls Run every interval.
 // Optional hooks are called on every tick alongside the DB cleanup.
-// It stops when ctx is cancelled.
-func Start(ctx context.Context, interval, retention time.Duration, hooks ...func()) {
+// The returned channel closes after cancellation and the last cleanup run.
+func Start(ctx context.Context, interval, retention time.Duration, hooks ...func()) <-chan struct{} {
+	done := make(chan struct{})
 	runAll := func() {
 		Run(retention)
 		for _, h := range hooks {
@@ -117,6 +118,7 @@ func Start(ctx context.Context, interval, retention time.Duration, hooks ...func
 	}
 
 	go func() {
+		defer close(done)
 		// Run once immediately on startup to clean up any backlog.
 		runAll()
 
@@ -131,4 +133,5 @@ func Start(ctx context.Context, interval, retention time.Duration, hooks ...func
 			}
 		}
 	}()
+	return done
 }
