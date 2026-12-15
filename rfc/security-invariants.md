@@ -28,7 +28,7 @@ Refresh requests require a registered client, using the shared authentication an
 
 ## Atomic password resets and MFA challenges
 
-`passwordreset.resetPassword` hashes outside the writer lock, then conditionally consumes one unused reset token, updates the active user's password, and deactivates OAuth/IdP sessions in one transaction. Expiry is rechecked after obtaining the writer. Failed writes or commits leave the token, password and sessions unchanged; success and its audit event follow commit.
+`passwordreset.resetPassword` hashes outside the writer lock, then conditionally consumes one unused reset token, updates the active user's password, and deactivates OAuth/IdP sessions in one transaction. Release the writer connection before notifying relying parties so queue overflow can write its audit event. Expiry is rechecked after obtaining the writer. Failed writes or commits leave the token, password and sessions unchanged; success and its audit event follow commit.
 
 `mfa.ConsumeMfaChallenge` conditionally consumes the verified snapshot (user, method, code and login state), rejecting reused, exhausted, changed or expired challenges. The browser handler must commit consumption before success audit, trusted-device cookies, authenticated sessions, consent or authorization-code issuance. Both paths explicitly clean up SQLite transactions after failed commits. No schema migration is required.
 

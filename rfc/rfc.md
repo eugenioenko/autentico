@@ -904,6 +904,8 @@ This is analogous to the existing "public endpoints by design" decision for intr
 - Unit: `pkg/backchannel` — Logout Token claims, `typ`, no `nonce`, unique `jti`, `sub`/`sid` rules, target selection, POST shape and retained query, 204, no retry, no redirects, audited failures
 - Unit: `pkg/client/backchannel_test.go` — URI validation (positive and negative), create/update/clear, DCR error code
 - Unit: `TestDeactivateWithCascade_NotifiesBackchannelRPsOnce`
+- `TestNotifyConcurrentBatchesDrainAndRestart` verifies successful delivery across concurrent batches and worker restarts.
+- `TestBackchannelBoundedDelivery` verifies overflow auditing, local revocation and password reset under saturation, and cancellation at the drain deadline.
 - E2E: `TestBackchannelLogout_RPInitiatedLogoutNotifiesRP` — `sid` stable across refresh and equal to the Logout Token `sid`
 - E2E: `TestBackchannelLogout_AdminDeactivateUserNotifiesRP` — `sub`-only token
 
