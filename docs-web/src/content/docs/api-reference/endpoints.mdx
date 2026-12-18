@@ -39,7 +39,7 @@ Below is a complete listing of all endpoints organized by category. The OAuth2 p
 | POST | `/oauth2/register` | Register a new OAuth2 client (admin-authenticated) |
 | GET | `/oauth2/register/{client_id}` | Read client registration (admin-authenticated) |
 | PUT | `/oauth2/register/{client_id}` | Update client registration (admin-authenticated) |
-| DELETE | `/oauth2/register/{client_id}` | Delete client registration (admin-authenticated) |
+| DELETE | `/oauth2/register/{client_id}` | Permanently delete client registration (admin-authenticated) |
 
 ## Authentication
 
@@ -109,7 +109,7 @@ All admin endpoints require a bearer token with admin role.
 | POST | `/admin/api/clients` | Register a new client |
 | GET | `/admin/api/clients/{client_id}` | Get client by client_id |
 | PUT | `/admin/api/clients/{client_id}` | Update client |
-| DELETE | `/admin/api/clients/{client_id}` | Delete client |
+| DELETE | `/admin/api/clients/{client_id}` | Permanently delete client. Use PUT to deactivate. |
 
 ### Sessions
 

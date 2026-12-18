@@ -1454,6 +1454,12 @@ const docTemplate = `{
                             "$ref": "#/definitions/model.AuthErrorResponse"
                         }
                     },
+                    "409": {
+                        "description": "Client ID in use or retired",
+                        "schema": {
+                            "$ref": "#/definitions/model.AuthErrorResponse"
+                        }
+                    },
                     "500": {
                         "description": "Internal Server Error",
                         "schema": {
@@ -1564,11 +1570,11 @@ const docTemplate = `{
                         "AdminAuth": []
                     }
                 ],
-                "description": "Deactivates (soft deletes) a registered client. Also available at /oauth2/register/{client_id}.",
+                "description": "Removes the registration, OAuth sessions, tokens, codes, access lists and consents. The client ID cannot be reused. To disable temporarily, use PUT with is_active=false.",
                 "tags": [
                     "admin-client"
                 ],
-                "summary": "Deactivate a client",
+                "summary": "Permanently delete a client",
                 "parameters": [
                     {
                         "type": "string",
@@ -1582,8 +1588,32 @@ const docTemplate = `{
                     "204": {
                         "description": "No Content"
                     },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/model.AuthErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Built-in client",
+                        "schema": {
+                            "$ref": "#/definitions/model.AuthErrorResponse"
+                        }
+                    },
                     "404": {
                         "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/model.AuthErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Client belongs to a ForwardAuth app",
+                        "schema": {
+                            "$ref": "#/definitions/model.AuthErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
                         "schema": {
                             "$ref": "#/definitions/model.AuthErrorResponse"
                         }
@@ -4767,6 +4797,12 @@ const docTemplate = `{
                             "$ref": "#/definitions/model.AuthErrorResponse"
                         }
                     },
+                    "409": {
+                        "description": "Client ID in use or retired",
+                        "schema": {
+                            "$ref": "#/definitions/model.AuthErrorResponse"
+                        }
+                    },
                     "500": {
                         "description": "Internal Server Error",
                         "schema": {
@@ -4877,11 +4913,11 @@ const docTemplate = `{
                         "AdminAuth": []
                     }
                 ],
-                "description": "Deactivates (soft deletes) a registered client. Also available at /oauth2/register/{client_id}.",
+                "description": "Removes the registration, OAuth sessions, tokens, codes, access lists and consents. The client ID cannot be reused. To disable temporarily, use PUT with is_active=false.",
                 "tags": [
                     "admin-client"
                 ],
-                "summary": "Deactivate a client",
+                "summary": "Permanently delete a client",
                 "parameters": [
                     {
                         "type": "string",
@@ -4895,8 +4931,32 @@ const docTemplate = `{
                     "204": {
                         "description": "No Content"
                     },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/model.AuthErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Built-in client",
+                        "schema": {
+                            "$ref": "#/definitions/model.AuthErrorResponse"
+                        }
+                    },
                     "404": {
                         "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/model.AuthErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Client belongs to a ForwardAuth app",
+                        "schema": {
+                            "$ref": "#/definitions/model.AuthErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
                         "schema": {
                             "$ref": "#/definitions/model.AuthErrorResponse"
                         }

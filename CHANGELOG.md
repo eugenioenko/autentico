@@ -4,6 +4,10 @@
 
 ### Breaking Changes
 
+#### Client DELETE permanently removes registrations
+
+Before upgrading, change any automation that temporarily disables clients to send `PUT` with `{"is_active": false}`. Both `DELETE /admin/api/clients/{client_id}` and `DELETE /oauth2/register/{client_id}` now permanently remove active or inactive clients, their OAuth sessions, tokens, codes, access lists and consents. Deleted client IDs stay reserved. Existing inactive clients remain available for reactivation. (#649)
+
 #### Refresh token rotation enforced
 
 Refresh tokens are now single-use. Each token exchange returns a new refresh token; reusing a previously consumed refresh token revokes all tokens for that user as a security measure. Clients must store the new refresh token from every response. (#163)

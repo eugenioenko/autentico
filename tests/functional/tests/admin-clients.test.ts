@@ -76,14 +76,44 @@ describe('Admin Clients — happy path', () => {
     expect(body.client_name).toBe('Updated Confidential');
   });
 
-  it('deletes (deactivates) client', async () => {
+  it('can disable and re-enable a client with PUT', async () => {
+    const token = await getAdminToken();
+    for (const is_active of [false, true]) {
+      const resp = await putJSON(`${API}/${publicClientId}`, { is_active }, token);
+      expect(resp.status).toBe(200);
+      expect((await resp.json()).is_active).toBe(is_active);
+    }
+  });
+
+  it('permanently deletes a client', async () => {
     const token = await getAdminToken();
     const resp = await deleteRequest(`${API}/${publicClientId}`, token);
     expect(resp.status).toBe(204);
+    expect((await getResponse(`${API}/${publicClientId}`, token)).status).toBe(404);
+    expect((await deleteRequest(`${API}/${publicClientId}`, token)).status).toBe(404);
+    const replacement = await postJSON(API, {
+      client_name: 'Functional Public',
+      client_type: 'public',
+      redirect_uris: ['http://localhost:3000/callback'],
+    }, token);
+    expect(replacement.status).toBe(201);
+    expect((await replacement.json()).client_id).not.toBe(publicClientId);
   });
 });
 
 describe('Admin Clients — error cases', () => {
+  for (const id of ['autentico-admin', 'autentico-account']) {
+    for (const route of ['/admin/api/clients', '/oauth2/register']) {
+      it(`protects ${id} from DELETE on ${route}`, async () => {
+        const token = await getAdminToken();
+        expect((await deleteRequest(`${BASE_URL}${route}/${id}`, token)).status).toBe(403);
+        const client = await getResponse(`${API}/${id}`, token);
+        expect(client.status).toBe(200);
+        expect((await client.json()).is_active).toBe(true);
+      });
+    }
+  }
+
   it('rejects without token', async () => {
     const resp = await postJSON(API, { client_name: 'X', redirect_uris: ['http://x.com/cb'] });
     expect(resp.status).toBe(401);

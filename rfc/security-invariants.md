@@ -18,6 +18,12 @@ Public passkey registration checks current self-signup policy (including client 
 
 Schema 17 is a major offline transformation with backup/recovery and explicit approval. It encrypts all nonempty active, pending and deactivated TOTP seeds in place, preserving enrollment flags, replay state and lockout. It does not discard sessions. Schema 15 still discards access and refresh tokens, OAuth/SSO sessions and pending login grants. Pre-v3 unattended upgrades approve `15,17`; schema 15/16 upgrades approve `17`. Keep the original encryption key for all restarts and database restores.
 
+## Permanent client deletion (#649)
+
+Both admin-authenticated DELETE routes remove active or inactive registrations. Only PUT changes activation state reversibly. Reject deletion of the built-in admin and account clients regardless of status. Check ForwardAuth ownership under the writer lock and reject deletion while a protected app references the client.
+
+RFC 7592 §2.3 requires invalidating the registration. In one writer transaction, retire its ID, remove client access lists, consents and codes, and delete OAuth sessions by their access token hashes before removing tokens. Preserve shared IdP sessions and other clients’ grants. Routine migration 27 reserves IDs only for future permanent deletions. SQLite rejects registration, grant and consent inserts for retired IDs, including requests that passed validation before deletion committed. Preserve existing audit entries and emit the deletion event with client ID and display name only after commit.
+
 ## Refresh client binding
 
 Refresh requests require a registered client, using the shared authentication and active/grant checks. Confidential clients supply their secret; public clients identify themselves with `client_id`. The refresh JWT, stored token and session must agree on client/user binding. Historical tokens with no client binding are rejected rather than reassigned; no migration is required.
