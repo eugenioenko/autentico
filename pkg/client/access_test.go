@@ -158,7 +158,7 @@ func TestCheckUserAccessByClientID_MissingOrInactiveClientFailsClosed(t *testing
 
 	createAccessClient(t, "app", ClientCreateRequest{})
 	require.NoError(t, CheckUserAccessByClientID("app", "u-direct"))
-	require.NoError(t, DeleteClient("app"))
+	require.NoError(t, UpdateClient("app", ClientUpdateRequest{IsActive: boolPtr(false)}))
 	require.ErrorIs(t, CheckUserAccessByClientID("app", "u-direct"), ErrAccessDenied)
 }
 

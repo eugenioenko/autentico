@@ -10,7 +10,7 @@ import (
 
 // SchemaVersion is the schema version this binary expects.
 // Increment this and add a new Migration entry each time the schema changes.
-var SchemaVersion = 26
+var SchemaVersion = 27
 
 // Migration represents a single schema change.
 type Migration struct {
@@ -51,6 +51,7 @@ var migrations = []Migration{
 	{Version: 24, SQL: migration024},
 	{Version: 25, SQL: migration025},
 	{Version: 26, SQL: migration026},
+	{Version: 27, SQL: migration027},
 }
 
 func getUserVersion(db *sql.DB) (int, error) {

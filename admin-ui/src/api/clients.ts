@@ -54,5 +54,5 @@ export async function updateClient(
 }
 
 export async function deleteClient(clientId: string): Promise<void> {
-  await apiClient.delete(`${BASE}/${clientId}`);
+  await apiClient.delete(`${BASE}/${encodeURIComponent(clientId)}`);
 }

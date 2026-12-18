@@ -111,7 +111,7 @@ func TestClientByClientID_ExcludesInactive(t *testing.T) {
 	})
 	assert.NoError(t, err)
 
-	err = DeleteClient(created.ClientID)
+	err = UpdateClient(created.ClientID, ClientUpdateRequest{IsActive: boolPtr(false)})
 	assert.NoError(t, err)
 
 	_, err = ClientByClientID(created.ClientID)
@@ -131,7 +131,7 @@ func TestClientByID_ExcludesInactive(t *testing.T) {
 	c, err := ClientByClientIDIncludingDisabled(created.ClientID)
 	assert.NoError(t, err)
 
-	err = DeleteClient(created.ClientID)
+	err = UpdateClient(created.ClientID, ClientUpdateRequest{IsActive: boolPtr(false)})
 	assert.NoError(t, err)
 
 	_, err = ClientByID(c.ID)
@@ -156,7 +156,7 @@ func TestListClients_ExcludesInactive(t *testing.T) {
 	assert.NoError(t, err)
 
 	// Deactivate the second client
-	err = DeleteClient(created2.ClientID)
+	err = UpdateClient(created2.ClientID, ClientUpdateRequest{IsActive: boolPtr(false)})
 	assert.NoError(t, err)
 
 	// List all clients returns both

@@ -258,6 +258,15 @@ export interface paths {
                         "application/json": components["schemas"]["model.AuthErrorResponse"];
                     };
                 };
+                /** @description Client ID in use or retired */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["model.AuthErrorResponse"];
+                    };
+                };
                 /** @description Internal Server Error */
                 500: {
                     headers: {
@@ -365,8 +374,8 @@ export interface paths {
         };
         post?: never;
         /**
-         * Deactivate a client
-         * @description Deactivates (soft deletes) a registered client (admin only)
+         * Permanently delete a client
+         * @description Removes the registration, OAuth sessions, tokens, codes, access lists and consents. The client ID cannot be reused. To disable temporarily, use PUT with is_active=false.
          */
         delete: {
             parameters: {
@@ -387,8 +396,44 @@ export interface paths {
                     };
                     content?: never;
                 };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "*/*": components["schemas"]["model.AuthErrorResponse"];
+                    };
+                };
+                /** @description Built-in client */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "*/*": components["schemas"]["model.AuthErrorResponse"];
+                    };
+                };
                 /** @description Not Found */
                 404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "*/*": components["schemas"]["model.AuthErrorResponse"];
+                    };
+                };
+                /** @description Client belongs to a ForwardAuth app */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "*/*": components["schemas"]["model.AuthErrorResponse"];
+                    };
+                };
+                /** @description Internal Server Error */
+                500: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -2066,6 +2111,15 @@ export interface paths {
                         "application/json": components["schemas"]["model.AuthErrorResponse"];
                     };
                 };
+                /** @description Client ID in use or retired */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["model.AuthErrorResponse"];
+                    };
+                };
                 /** @description Internal Server Error */
                 500: {
                     headers: {
@@ -2173,8 +2227,8 @@ export interface paths {
         };
         post?: never;
         /**
-         * Deactivate a client
-         * @description Deactivates (soft deletes) a registered client (admin only)
+         * Permanently delete a client
+         * @description Removes the registration, OAuth sessions, tokens, codes, access lists and consents. The client ID cannot be reused. To disable temporarily, use PUT with is_active=false.
          */
         delete: {
             parameters: {
@@ -2195,8 +2249,44 @@ export interface paths {
                     };
                     content?: never;
                 };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "*/*": components["schemas"]["model.AuthErrorResponse"];
+                    };
+                };
+                /** @description Built-in client */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "*/*": components["schemas"]["model.AuthErrorResponse"];
+                    };
+                };
                 /** @description Not Found */
                 404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "*/*": components["schemas"]["model.AuthErrorResponse"];
+                    };
+                };
+                /** @description Client belongs to a ForwardAuth app */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "*/*": components["schemas"]["model.AuthErrorResponse"];
+                    };
+                };
+                /** @description Internal Server Error */
+                500: {
                     headers: {
                         [name: string]: unknown;
                     };

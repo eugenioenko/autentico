@@ -177,9 +177,8 @@ func TestHandleDeleteClient(t *testing.T) {
 
 	assert.Equal(t, http.StatusNoContent, rr.Code)
 
-	client, err := ClientByClientIDIncludingDisabled(created.ClientID)
-	assert.NoError(t, err)
-	assert.False(t, client.IsActive)
+	_, err = ClientByClientIDIncludingDisabled(created.ClientID)
+	assert.ErrorIs(t, err, ErrClientNotFound)
 }
 
 func TestHandleListClients(t *testing.T) {

@@ -155,7 +155,7 @@ It is not designed for organizations that require horizontal scaling of the auth
 - **Custom claims** — assign custom string claims to users and groups; group claims are inherited as `group.claim`, or optionally merged into arrays under their local names, with individual claims taking precedence; emitted into the ID token, access token, and UserInfo response when the `custom_claims` scope is granted
 - **Client access restriction**: limit a client to listed users and members of listed groups; enforced on login, SSO, consent, every user grant, device approval and ForwardAuth. The audit log identifies changes to restrictions and allowlists without listing members.
 - **User groups** — organize users into groups; group names are emitted as a `groups` claim when the `groups` scope is granted
-- **Soft deletes** — users and clients are deactivated, not destroyed, preserving audit history
+- **Client lifecycle** — deactivate and reactivate clients with the status toggle or PUT. DELETE permanently removes the registration and its grants while preserving audit history.
 - **Account self-service** — users can manage their own profile, security settings, sessions, passkeys, MFA, and connected providers via the built-in Account UI
 
 ### Operations
@@ -525,7 +525,7 @@ The Admin UI is a React application (built with yarcl) embedded into the Go bina
 - Create clients with all registration options (redirect URIs, grant types, response types, scopes, auth method, client type)
 - Edit client configuration
 - View client details (including redirect URIs, grant types, and creation metadata)
-- Deactivate clients
+- Deactivate and reactivate clients, or permanently delete an inactive client after confirming its ID
 
 **Sessions**
 
@@ -685,7 +685,7 @@ The dev server proxies API requests to the Go server on port 9999.
 | `/oauth2/register`             | GET    | List all registered clients     |
 | `/oauth2/register/{client_id}` | GET    | Get a specific client           |
 | `/oauth2/register/{client_id}` | PUT    | Update a client's configuration |
-| `/oauth2/register/{client_id}` | DELETE | Deactivate a client             |
+| `/oauth2/register/{client_id}` | DELETE | Permanently delete a client     |
 
 ### Admin API (Admin Auth Required)
 

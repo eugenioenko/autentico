@@ -87,6 +87,22 @@ Store the `client_secret` immediately — it is only returned once at registrati
 
 ---
 
+## Disable or permanently delete a client
+
+For a temporary pause, edit **Status** in the admin UI or send `PUT /admin/api/clients/{client_id}` with `{"is_active": false}`. Set it to `true` to reactivate the registration.
+
+To delete a client in **Admin UI → Clients**, set its status to **Inactive** and save. Open **More actions → Delete permanently**, enter the exact client ID shown in the dialog and confirm. The menu hides this action for active clients and both built-in clients.
+
+<Aside type="caution">
+  Both `DELETE /admin/api/clients/{client_id}` and `DELETE /oauth2/register/{client_id}` permanently remove the client, even when it is active. Update scripts that used DELETE for temporary deactivation before upgrading.
+</Aside>
+
+Deletion requires an admin bearer token. A successful request returns HTTP 204 and removes the client’s OAuth sessions, tokens, authorization and device codes, consents and access lists. Shared browser sessions and audit history remain. Services that validate signed tokens offline may still accept them until expiry.
+
+You can reuse the display name. A deleted client ID stays reserved, and an attempt to register it again returns HTTP 409. Leave the ID blank to generate a new one.
+
+The server returns HTTP 403 for `autentico-admin` and `autentico-account`, HTTP 409 for a client still linked to a ForwardAuth app, and HTTP 404 for an unknown or already deleted client. Remove the linked app first if you intend to delete its client.
+
 ## Fields
 
 ### `client_name`

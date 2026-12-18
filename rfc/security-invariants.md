@@ -18,13 +18,19 @@ Public passkey registration checks current self-signup policy (including client 
 
 Schema 17 is a major offline transformation with backup/recovery and explicit approval. It encrypts all nonempty active, pending and deactivated TOTP seeds in place, preserving enrollment flags, replay state and lockout. It does not discard sessions. Schema 15 still discards access and refresh tokens, OAuth/SSO sessions and pending login grants. Pre-v3 unattended upgrades approve `15,17`; schema 15/16 upgrades approve `17`. Keep the original encryption key for all restarts and database restores.
 
+## Permanent client deletion (#649)
+
+Both admin-authenticated DELETE routes remove active or inactive registrations. Only PUT changes activation state reversibly. Reject deletion of the built-in admin and account clients regardless of status. Check ForwardAuth ownership under the writer lock and reject deletion while a protected app references the client.
+
+RFC 7592 §2.3 requires invalidating the registration. In one writer transaction, retire its ID, remove client access lists, consents and codes, and delete OAuth sessions by their access token hashes before removing tokens. Preserve shared IdP sessions and other clients’ grants. Routine migration 27 reserves IDs only for future permanent deletions. SQLite rejects registration, grant and consent inserts for retired IDs, including requests that passed validation before deletion committed. Preserve existing audit entries and emit the deletion event with client ID and display name only after commit.
+
 ## Refresh client binding
 
 Refresh requests require a registered client, using the shared authentication and active/grant checks. Confidential clients supply their secret; public clients identify themselves with `client_id`. The refresh JWT, stored token and session must agree on client/user binding. Historical tokens with no client binding are rejected rather than reassigned; no migration is required.
 
 ## Atomic token issuance
 
-`token.storeGrantTokens` claims authorization codes, approved device codes or refresh tokens through a conditional update and inserts the replacement token/session pair in one writer transaction. A failed insert or commit rolls back consumption; no refresh cookie or successful response precedes commit. Expiry is checked again inside the transaction. Code-replay revocation follows the existing browser IdP-session linkage through refresh rotation; codes without linkage conservatively revoke code/refresh grants for that user/client. Refresh replay keeps the existing account-wide revocation policy. No schema migration is required.
+`token.storeGrantTokens` claims authorization codes, approved device codes or refresh tokens through a conditional update and inserts the replacement token/session pair in one writer transaction. A failed insert or commit rolls back consumption; no refresh cookie or successful response precedes commit. Expiry is checked again inside the transaction. Code-replay revocation follows the existing browser IdP-session linkage through refresh rotation; codes without linkage conservatively revoke code/refresh grants for that user/client. Refresh replay keeps the existing account-wide revocation policy. A failed rotation claim must check for a revoked token row under the writer lock. If client deletion removed the row after validation, return `invalid_grant` and preserve other clients’ tokens. No schema migration is required.
 
 ## Atomic password resets and MFA challenges
 

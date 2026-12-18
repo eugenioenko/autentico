@@ -601,7 +601,12 @@ Consequences:
 - No `registration_access_token` in registration response (RFC 7592 §3 REQUIRED — not applicable)
 - No `registration_client_uri` in registration response (RFC 7592 §3 REQUIRED — not applicable)
 - PUT preserves omitted fields (RFC 7592 §2.2 says omitted = delete — not applicable; admin UI expects partial updates)
-- DELETE soft-deletes (sets `is_active=false`) and returns 204 — matches RFC 7592 §2.3
+- PUT with `is_active=false` reversibly disables a client. DELETE permanently removes the registration on either admin-authenticated route.
+
+| Level | Section | Client deletion requirement | Implementation |
+|---|---|---|---|
+| MUST | RFC 7592 §2.3 | Return 204 after successful deletion and 403 for forbidden deletion | Both routes return 204 after commit and reject built-in clients with 403. Admin callers get 404 for missing clients and 409 for linked ForwardAuth clients. |
+| SHOULD | RFC 7592 §2.3 | Immediately invalidate grants and tokens | The same transaction removes OAuth sessions, tokens, codes, consents and access lists and permanently reserves the ID. |
 
 This is analogous to the existing "public endpoints by design" decision for introspect/revoke (Phase 4/5).
 
