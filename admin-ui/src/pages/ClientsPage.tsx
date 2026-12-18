@@ -1,8 +1,9 @@
 import { useState, useEffect, useMemo } from "react";
+import { isAxiosError } from "axios";
 import { useLocation } from "react-router-dom";
-import { Alert, Badge, Button, IconButton, Inline, Stack, Tooltip } from "@yarcl/react";
-import { IconEdit, IconEye, IconPlus } from "@tabler/icons-react";
-import { useClients } from "../hooks/useClients";
+import { Alert, Badge, Button, IconButton, Inline, Stack, Tooltip, toast } from "@yarcl/react";
+import { IconEdit, IconPlus } from "@tabler/icons-react";
+import { useClients, useDeleteClient } from "../hooks/useClients";
 import type { ClientInfoResponse } from "../types/client";
 import type { ListParams } from "../api/users";
 import ClientCreateForm from "../components/clients/ClientCreateForm";
@@ -11,6 +12,7 @@ import ClientDetail from "../components/clients/ClientDetail";
 import { DEFAULT_PAGE_SIZE } from "../constants/table";
 import GrantChips from "../components/GrantChips";
 import CopyText from "../components/CopyText";
+import RowActionMenu, { type RowAction } from "../components/RowActionMenu";
 import SearchInput from "../components/SearchInput";
 import { DataTable, dataColumns, type DataFilter } from "../components/DataTable";
 
@@ -44,7 +46,17 @@ export default function ClientsPage() {
   });
 
   const { data, isLoading, error } = useClients(listParams);
+  const { mutateAsync: deleteClient } = useDeleteClient();
   const location = useLocation();
+
+  // Deleting the last row on a page can leave the current offset out of range.
+  useEffect(() => {
+    const offset = listParams.offset ?? 0;
+    const limit = listParams.limit ?? DEFAULT_PAGE_SIZE;
+    if (data && offset > 0 && offset >= data.total) {
+      setListParams((prev) => ({ ...prev, offset: Math.max(0, Math.ceil(data.total / limit) - 1) * limit }));
+    }
+  }, [data, listParams.offset, listParams.limit]);
 
   const [createOpen, setCreateOpen] = useState(false);
 
@@ -100,23 +112,52 @@ export default function ClientsPage() {
       col.display({
         id: "actions",
         header: "Actions",
-        cell: ({ row }) => (
-          <Inline gap="xs" wrap={false}>
-            <Tooltip content="View details">
-              <IconButton variant="ghost" color="neutral" size="sm" aria-label="View client details" onClick={() => setDetailClient(row.original)}>
-                <IconEye />
-              </IconButton>
-            </Tooltip>
-            <Tooltip content="Edit client">
-              <IconButton variant="ghost" color="neutral" size="sm" aria-label="Edit client" onClick={() => setEditClient(row.original)}>
-                <IconEdit />
-              </IconButton>
-            </Tooltip>
-          </Inline>
-        ),
+        cell: ({ row }) => {
+          const client = row.original;
+          const id = client.client_id;
+          const actions: RowAction[] = [
+            { label: "View details", onSelect: () => setDetailClient(client) },
+          ];
+          if (id && client.is_active === false && id !== "autentico-admin" && id !== "autentico-account") {
+            actions.push({
+              label: "Delete permanently",
+              danger: true,
+              confirmation: {
+                title: `Permanently delete “${client.client_name}”?`,
+                description: "This removes the client, its tokens, sessions and consents. You cannot undo this or reuse the client ID.",
+                requireMatch: { label: `Type ${id} to confirm`, value: id },
+                confirmLabel: "Delete permanently",
+              },
+              onSelect: async () => {
+                try {
+                  await deleteClient(id);
+                  toast({ title: "Client permanently deleted", color: "success" });
+                } catch (error) {
+                  toast({
+                    title: "Could not delete client",
+                    description: isAxiosError(error) && error.response?.status === 409
+                      ? "Remove the linked ForwardAuth app first."
+                      : "Refresh the list and try again.",
+                    color: "danger",
+                  });
+                }
+              },
+            });
+          }
+          return (
+            <Inline gap="xs" wrap={false}>
+              <Tooltip content="Edit client">
+                <IconButton variant="ghost" color="neutral" size="sm" aria-label="Edit client" onClick={() => setEditClient(client)}>
+                  <IconEdit />
+                </IconButton>
+              </Tooltip>
+              <RowActionMenu key={String(client.is_active)} label={`More actions for ${id}`} actions={actions} />
+            </Inline>
+          );
+        },
       }),
     ]);
-  }, []);
+  }, [deleteClient]);
 
   if (error) {
     return <Alert color="danger" title="Failed to load clients" />;
