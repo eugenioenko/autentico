@@ -173,7 +173,7 @@ It is not designed for organizations that require horizontal scaling of the auth
 
 | Layer       | Choice                        | Rationale                                                     |
 | ----------- | ----------------------------- | ------------------------------------------------------------- |
-| Language    | Go 1.25                       | Single-binary deployment, strong concurrency, type safety     |
+| Language    | Go 1.26                       | Single-binary deployment, strong concurrency, type safety     |
 | Database    | SQLite (`modernc.org/sqlite`) | No CGo, no external server, sufficient for IdP write patterns |
 | JWT Signing | RS256 (default), ES256, ES384 or ML-DSA-65 | Asymmetric — relying parties verify without holding secrets   |
 | WebAuthn    | `go-webauthn/webauthn`        | Standards-compliant FIDO2/WebAuthn implementation             |
@@ -276,7 +276,7 @@ The full setup requires three commands: initialize configuration, start the serv
 
 ### Prerequisites
 
-- Go 1.25 or later
+- Go 1.26.12 or later
 - `make` (optional, for Makefile targets)
 - Node.js 20+ and `pnpm` (only if building the Admin UI from source)
 
