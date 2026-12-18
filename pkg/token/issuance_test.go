@@ -2,10 +2,12 @@ package token
 
 import (
 	"fmt"
+	"net/http"
 	"testing"
 	"time"
 
 	authcode "github.com/eugenioenko/autentico/pkg/auth_code"
+	"github.com/eugenioenko/autentico/pkg/client"
 	"github.com/eugenioenko/autentico/pkg/config"
 	"github.com/eugenioenko/autentico/pkg/db"
 	"github.com/eugenioenko/autentico/pkg/devicecode"
@@ -176,4 +178,41 @@ func TestGrantIssuance_RechecksExpiryWithoutConsuming(t *testing.T) {
 			assertIssuancePending(t, fixture)
 		})
 	}
+}
+
+func TestRefreshClaimAfterClientDeletion(t *testing.T) {
+	f := setupIssuance(t, "refresh_token")
+	require.NoError(t, client.DeleteClient(f.request.ClientID))
+	err := storeGrantTokens(f.request, f.token, f.session)
+	require.NotErrorIs(t, err, errGrantConsumed)
+	require.ErrorIs(t, err, errRefreshGrantMissing)
+}
+
+func TestRefreshMissingDuringRotationPreservesOtherClients(t *testing.T) {
+	f := setupIssuance(t, "refresh_token")
+	testutils.WithConfigOverride(t, func() { config.Bootstrap.AuthRefreshTokenCookieOnly = false })
+	d := db.GetDB()
+	// Simulate the validated token disappearing just before the conditional
+	// UPDATE. RAISE(IGNORE) makes the claim affect zero rows without a sleep.
+	_, err := d.Exec(`
+		UPDATE clients SET grant_types='["refresh_token"]' WHERE client_id='atomic-client';
+		INSERT INTO tokens (id, user_id, client_id, access_token_hash, refresh_token_hash,
+			access_token_type, refresh_token_expires_at, access_token_expires_at, scope, grant_type)
+		SELECT 'other', user_id, 'other-client', 'other-access', 'other-refresh',
+			access_token_type, refresh_token_expires_at, access_token_expires_at, scope, grant_type FROM tokens;
+		CREATE TRIGGER remove_before_claim BEFORE UPDATE OF revoked_at ON tokens
+		WHEN OLD.client_id = 'atomic-client'
+		BEGIN
+			DELETE FROM tokens WHERE id = OLD.id;
+			SELECT RAISE(IGNORE);
+		END;`)
+	require.NoError(t, err)
+	resp := testutils.MockFormRequest(t, map[string]string{
+		"grant_type": "refresh_token", "client_id": f.request.ClientID, "refresh_token": f.request.RefreshToken,
+	}, http.MethodPost, "/oauth2/token", HandleToken)
+	require.Equal(t, http.StatusBadRequest, resp.Code)
+	require.Contains(t, resp.Body.String(), "invalid_grant")
+	var active bool
+	require.NoError(t, d.QueryRow("SELECT revoked_at IS NULL FROM tokens WHERE id = 'other'").Scan(&active))
+	require.True(t, active)
 }

@@ -15,8 +15,9 @@ import (
 )
 
 var (
-	errGrantConsumed = errors.New("grant has already been consumed")
-	errGrantExpired  = errors.New("grant has expired")
+	errRefreshGrantMissing = errors.New("refresh grant no longer exists")
+	errGrantConsumed       = errors.New("grant has already been consumed")
+	errGrantExpired        = errors.New("grant has expired")
 )
 
 // storeGrantTokens makes credential consumption and token/session issuance atomic.
@@ -79,8 +80,23 @@ func claimGrant(tx *sql.Tx, request TokenRequest) error {
 		if err != nil {
 			return err
 		}
+		if n == 0 {
+			// RFC 6749 §§5.2, 6 / RFC 9700 §4.14.2: deletion may have removed
+			// the grant since validation. Check for replay evidence under the writer.
+			var revoked bool
+			err := tx.QueryRow(`SELECT EXISTS (SELECT 1 FROM tokens
+				WHERE refresh_token_hash = ? AND revoked_at IS NOT NULL)`, credential).Scan(&revoked)
+			if err != nil {
+				return err
+			}
+			if revoked {
+				return errGrantConsumed
+			}
+			return errRefreshGrantMissing
+		}
+		// RFC 6749 §6: a refresh must identify exactly one grant.
 		if n != 1 {
-			return errGrantConsumed
+			return errors.New("ambiguous refresh grant")
 		}
 		expiryQuery = "SELECT refresh_token_expires_at FROM tokens WHERE refresh_token_hash = ?"
 	case "urn:ietf:params:oauth:grant-type:device_code":

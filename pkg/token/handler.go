@@ -452,6 +452,9 @@ func HandleToken(w http.ResponseWriter, r *http.Request) {
 			// RFC 6749 §4.1.2 / §5.2: a reused grant MUST be denied with invalid_grant;
 			// tokens previously issued from it SHOULD be revoked (done above).
 			utils.WriteErrorResponse(w, http.StatusBadRequest, "invalid_grant", "Grant has already been used or revoked")
+		} else if errors.Is(err, errRefreshGrantMissing) {
+			// RFC 6749 §§5.2, 6: an absent grant is invalid without evidence of replay.
+			utils.WriteErrorResponse(w, http.StatusBadRequest, "invalid_grant", "Invalid or expired refresh token")
 		} else if errors.Is(err, errGrantExpired) {
 			// RFC 6749 §5.2: invalid_grant: the grant has expired
 			utils.WriteErrorResponse(w, http.StatusBadRequest, "invalid_grant", "Grant has expired")
