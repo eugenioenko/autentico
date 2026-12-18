@@ -78,7 +78,7 @@ type ClientCreateRequest struct {
 	TrustDeviceExpiration       *string  `json:"trust_device_expiration,omitempty"`
 	ConsentRequired             *bool    `json:"consent_required,omitempty"`
 	Description                 string   `json:"description,omitempty"`
-	LogoURI                     string   `json:"logo_uri,omitempty"`
+	LogoURI                     string   `json:"logo_uri,omitempty"` // Dashboard image. Use a root-relative path, HTTPS URL or loopback HTTP URL. External origins appear in the public Account UI CSP.
 	ClientURI                   string   `json:"client_uri,omitempty"`
 	ShowInAccount               bool     `json:"show_in_account,omitempty"`
 	// Access restriction: only listed users and members of listed groups may sign in.
@@ -132,11 +132,11 @@ type ClientUpdateRequest struct {
 	SsoSessionIdleTimeout       Optional[string] `json:"sso_session_idle_timeout,omitzero"`
 	TrustDeviceEnabled          Optional[bool]   `json:"trust_device_enabled,omitzero"`
 	TrustDeviceExpiration       Optional[string] `json:"trust_device_expiration,omitzero"`
-	ConsentRequired             *bool    `json:"consent_required,omitempty"`
-	Description                 *string  `json:"description,omitempty"`
-	LogoURI                     *string  `json:"logo_uri,omitempty"`
-	ClientURI                   *string  `json:"client_uri,omitempty"`
-	ShowInAccount               *bool    `json:"show_in_account,omitempty"`
+	ConsentRequired             *bool            `json:"consent_required,omitempty"`
+	Description                 *string          `json:"description,omitempty"`
+	LogoURI                     *string          `json:"logo_uri,omitempty"` // Dashboard image. Use a root-relative path, HTTPS URL or loopback HTTP URL. External origins appear in the public Account UI CSP.
+	ClientURI                   *string          `json:"client_uri,omitempty"`
+	ShowInAccount               *bool            `json:"show_in_account,omitempty"`
 	// Access restriction: omitted fields are unchanged; an empty list clears it.
 	RestrictAccess *bool     `json:"restrict_access,omitempty"`
 	AllowedGroups  *[]string `json:"allowed_groups,omitempty"`
@@ -318,7 +318,7 @@ func ValidateClientCreateRequest(input ClientCreateRequest) error {
 		// RFC 7591 §2 / RFC 6749 §3.1.1: register only implemented response types.
 		validation.Field(&input.ResponseTypes, validation.Each(validation.Required, validation.In("code"))),
 		validation.Field(&input.Description, validation.Length(0, 1000), validation.Match(noHTMLPattern).Error("must not contain HTML characters (< or >)")),
-		validation.Field(&input.LogoURI, validation.By(validateWebURI)),
+		validation.Field(&input.LogoURI, validation.By(validateAccountLogoURI)),
 		validation.Field(&input.ClientURI, validation.By(validateWebURI)),
 	); err != nil {
 		return err
@@ -328,20 +328,22 @@ func ValidateClientCreateRequest(input ClientCreateRequest) error {
 	return err
 }
 
-// validateWebURI accepts an empty value, an https URL, or an http URL on a
-// loopback host. These values are rendered as links and images in the
-// account UI, so other schemes (javascript:, data:) must be rejected.
-func validateWebURI(value any) error {
-	var raw string
-	switch v := value.(type) {
-	case string:
-		raw = v
-	case *string:
-		if v == nil {
-			return nil
-		}
-		raw = *v
+// RFC 7591 §2: create uses string metadata, updates use optional pointers.
+func webURIString(value any) string {
+	if v, ok := value.(*string); ok && v != nil {
+		return *v
 	}
+	raw, _ := value.(string)
+	return raw
+}
+
+func validateAccountLogoURI(value any) error {
+	_, err := accountLogoOrigin(webURIString(value))
+	return err
+}
+
+func validateWebURI(value any) error {
+	raw := webURIString(value)
 	if raw == "" {
 		return nil
 	}
@@ -352,6 +354,11 @@ func validateWebURI(value any) error {
 	if err != nil || u.Host == "" || u.User != nil || strings.ContainsAny(raw, " \t\r\n<>\"") {
 		return errors.New("must be a valid absolute URL")
 	}
+	return validateWebScheme(u)
+}
+
+// RFC 7591 §5: accept only HTTPS or loopback HTTP for web links and images.
+func validateWebScheme(u *url.URL) error {
 	if u.Scheme == "https" {
 		return nil
 	}
@@ -423,7 +430,7 @@ func ValidateClientUpdateRequest(input ClientUpdateRequest) error {
 		validation.Field(&input.ResponseTypes, validation.Each(validation.Required, validation.In("code"))),
 		validation.Field(&input.TokenEndpointAuthMethod, validation.In("", "client_secret_basic", "client_secret_post", "none")),
 		validation.Field(&input.Description, validation.Length(0, 1000), validation.Match(noHTMLPattern).Error("must not contain HTML characters (< or >)")),
-		validation.Field(&input.LogoURI, validation.By(validateWebURI)),
+		validation.Field(&input.LogoURI, validation.By(validateAccountLogoURI)),
 		validation.Field(&input.ClientURI, validation.By(validateWebURI)),
 	)
 }

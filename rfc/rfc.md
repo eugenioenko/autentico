@@ -575,6 +575,7 @@ Note: `revocation_endpoint`, `introspection_endpoint`, and `code_challenge_metho
 
 | Keyword | Section | Requirement | Status |
 |---------|---------|-------------|--------|
+| MUST | §2 | A supplied `logo_uri` must point to a valid image file | Administrators supply the image URL. The dashboard supports HTTPS, loopback HTTP and a root-relative path as a local extension. The browser loads the image and falls back to the app initial on failure. |
 | MUST | §2 | Ignore unrecognized client metadata fields | ✅ Pre-existing — Go json.Decoder silently ignores unknown fields |
 | MUST | §2 | Clients using redirect-based flows MUST register redirect_uris | ✅ Pre-existing — redirect_uris required in validation |
 | MUST | §3 | Accept HTTP POST with application/json | ✅ Pre-existing |

@@ -5,6 +5,8 @@ import (
 	"io/fs"
 	"net/http"
 	"strings"
+
+	"github.com/eugenioenko/autentico/pkg/middleware"
 )
 
 //go:embed all:dist
@@ -46,6 +48,9 @@ func Handler() http.Handler {
 			}
 		}
 
+		// CSP Level 3 §6.1.6: client-side navigation can reach the dashboard
+		// from any SPA route, including the OAuth callback.
+		middleware.SetAccountPageCSP(w, r)
 		// index.html must not be cached so the browser picks up new asset URLs after a deploy
 		w.Header().Set("Cache-Control", "no-cache")
 		r.URL.Path = "/account/"

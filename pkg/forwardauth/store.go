@@ -127,6 +127,8 @@ func SaveApp(id string, req AppRequest) (*App, error) {
 	if err = tx.Commit(); err != nil {
 		return nil, err
 	}
+	// Client access §4: a linked client may have changed activation state.
+	client.RefreshAccountLogoOrigins()
 	return AppByID(id)
 }
 
@@ -149,7 +151,12 @@ func DeleteApp(id string) error {
 	if _, err = tx.Exec(`UPDATE clients SET is_active=FALSE WHERE client_id=?`, clientID); err != nil {
 		return err
 	}
-	return tx.Commit()
+	// Client access §4: remove the disabled client's logo after commit.
+	if err = tx.Commit(); err != nil {
+		return err
+	}
+	client.RefreshAccountLogoOrigins()
+	return nil
 }
 
 var errImmutableOrigin = errors.New("origin is immutable; register a new app")

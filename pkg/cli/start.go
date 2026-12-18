@@ -143,6 +143,7 @@ func runStart(c *cli.Context, federationLogin *federation.LoginHandler) error {
 	// Auto-seed required OAuth2 clients
 	seedAdminClient(false)
 	seedAccountClient()
+	client.RefreshAccountLogoOrigins()
 
 	cfg := config.Get()
 	oauth := bs.AppOAuthPath

@@ -4,6 +4,12 @@ Design notes for security-sensitive behavior, moved out of `AGENTS.md` so agent 
 
 When you change one of these areas, update its section in the same PR. When you add a security-sensitive feature, add a section here instead of to `AGENTS.md`.
 
+## Account dashboard logos
+
+Only the Account UI HTML response extends `img-src` with the exact origins of active, dashboard-enabled client logos. Exclude built-in clients and same-origin paths. Validate stored origins again before including them in CSP, reject wildcard hosts and directive separators, and omit paths, queries and fragments. Reload the cached list at startup and after committed client changes, including ForwardAuth activation changes. A failed reload clears the list.
+
+The SPA document is public. Its header exposes logo origins even for restricted apps. The authenticated app list still enforces client access (§4 of `client-access.md`). Keep the origin list out of login pages, admin pages and API responses. A browser loads logos directly with no referrer.
+
 ## Passkey signup policy
 
 Public passkey registration checks current self-signup policy (including client overrides) and passkey auth mode at begin and finish. A five-minute HttpOnly cookie binds pending registration to its browser. Required email verification gates registration and both passkey login modes before session/code issuance. The internal `/oauth2/verify-email/pending` page resumes the existing resend flow without exposing the email token. Registration routes share the authentication rate limiter. Named and discoverable login recheck that the auth mode allows passkeys at begin, finish, and final session/code issuance.

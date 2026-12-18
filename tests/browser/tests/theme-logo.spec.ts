@@ -79,3 +79,62 @@ test("login page and account UI render a cross-origin https logo", async ({ page
   await expect(page.locator('img[alt="Logo"]').first()).toHaveAttribute("src", CROSS_ORIGIN_LOGO);
   expect(violations).toEqual([]);
 });
+
+test("dashboard allows the configured logo host until the admin switches to a local path", async ({ page, request }) => {
+  const token = await getAdminToken();
+  await updateSettings(token, { theme_logo_url: DATA_URI });
+  const created = await request.post(`${BASE_URL}/admin/api/clients`, {
+    headers: { Authorization: `Bearer ${token}` },
+    data: {
+      client_id: "dashboard-app",
+      client_name: "Dashboard app",
+      redirect_uris: ["https://app.example.com/callback"],
+      show_in_account: true,
+      logo_uri: CROSS_ORIGIN_LOGO,
+    },
+  });
+  expect(created.status()).toBe(201);
+
+  await serveCrossOriginLogo(page);
+  const violations = collectCspViolations(page);
+  await page.goto(`${BASE_URL}/account/`);
+  await page.waitForURL("**/oauth2/authorize**", { timeout: TIMEOUT });
+  await page.fill("#username", ADMIN_USERNAME);
+  await page.fill("#password", ADMIN_PASSWORD);
+  await page.click('button[type="submit"]');
+
+  const selector = '[data-testid="account-apps"] img';
+  await expectImageLoaded(page, selector);
+  await expect(page.locator(selector)).toHaveAttribute("src", CROSS_ORIGIN_LOGO);
+  expect(violations).toEqual([]);
+
+  await page.goto(`${BASE_URL}/admin/clients`);
+  const row = page.getByRole("row").filter({ hasText: "Dashboard app" });
+  await row.getByRole("button", { name: "Edit client" }).click();
+  const drawer = page.getByRole("dialog", { name: /^Edit Client/ });
+  await drawer.getByText("Account Dashboard", { exact: true }).click();
+  const input = drawer.getByRole("textbox", { name: "Logo URL", exact: true });
+  await input.fill("//other.example.com/icon.png");
+  await drawer.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(drawer.getByText("Invalid logo URL")).toBeVisible();
+
+  await input.fill("/account/favicon.svg");
+  const saved = page.waitForResponse(r => r.request().method() === "PUT" && r.url().endsWith("/clients/dashboard-app"));
+  await drawer.getByRole("button", { name: "Save", exact: true }).click();
+  expect((await saved).status()).toBe(200);
+
+  await page.goto(`${BASE_URL}/account/`);
+  await expectImageLoaded(page, selector);
+  await expect(page.locator(selector)).toHaveAttribute("src", "/account/favicon.svg");
+  expect(violations).toEqual([]);
+
+  // The route still serves a working PNG. The new document must block it.
+  const blocked = await page.evaluate((src) => new Promise<boolean>((resolve) => {
+    const image = new Image();
+    image.onload = () => resolve(false);
+    image.onerror = () => resolve(true);
+    image.src = src;
+  }), CROSS_ORIGIN_LOGO);
+  expect(blocked).toBe(true);
+  expect(violations.join(" ")).toContain("img-src");
+});

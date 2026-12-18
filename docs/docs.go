@@ -5585,6 +5585,7 @@ const docTemplate = `{
                     }
                 },
                 "logo_uri": {
+                    "description": "Dashboard image. Use a root-relative path, HTTPS URL or loopback HTTP URL. External origins appear in the public Account UI CSP.",
                     "type": "string"
                 },
                 "post_logout_redirect_uris": {
@@ -5900,6 +5901,7 @@ const docTemplate = `{
                     "type": "boolean"
                 },
                 "logo_uri": {
+                    "description": "Dashboard image. Use a root-relative path, HTTPS URL or loopback HTTP URL. External origins appear in the public Account UI CSP.",
                     "type": "string"
                 },
                 "post_logout_redirect_uris": {

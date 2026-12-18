@@ -586,6 +586,7 @@ Authentication is handled automatically: on first visit, users are redirected th
 
 **Dashboard**
 
+- Applications you can sign in to, with logos from root-relative paths or administrator-configured image URLs. External logo origins appear in the public Account UI security header.
 - Security status summary — shows whether TOTP is configured and displays the user's username and email
 - Quick link to the Security page for configuration
 

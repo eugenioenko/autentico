@@ -206,5 +206,6 @@ func updateClientWithDetail(clientID string, req ClientUpdateRequest) (map[strin
 		return nil, fmt.Errorf("failed to update client: %v", err)
 	}
 	// Client access §6: expose changes only once the full update commits.
+	RefreshAccountLogoOrigins()
 	return detail, nil
 }

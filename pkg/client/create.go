@@ -32,6 +32,10 @@ func CreateClientWithID(clientID string, req ClientCreateRequest) (*ClientRespon
 	if err := tx.Commit(); err != nil {
 		return nil, fmt.Errorf("failed to create client: %w", err)
 	}
+	// RFC 7591 §2: publish dashboard logo metadata only after commit.
+	if req.ShowInAccount && req.LogoURI != "" {
+		RefreshAccountLogoOrigins()
+	}
 	return resp, nil
 }
 

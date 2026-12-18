@@ -19,6 +19,20 @@ function validateWebUri(value?: string) {
   return "Must use https (http is only allowed for localhost)";
 }
 
+// RFC 3986 §4.2: a single leading slash keeps the image on Autentico's origin.
+function validateLogoUri(value?: string) {
+  if (!value) return true;
+  if (value.length > 2048 || /[\\\s<>"]/.test(value) || value.startsWith("//")) {
+    return "Invalid logo URL";
+  }
+  if (value.startsWith("/")) return true;
+  const valid = validateWebUri(value);
+  if (valid !== true) return valid;
+  // CSP Level 3 §2.3.1: never allow a wildcard or a directive separator.
+  const host = new URL(value).hostname;
+  return /^[a-z0-9.-]+$/i.test(host) || host.startsWith("[") || "Invalid logo host";
+}
+
 export default function AccountAppFields({ control }: { control: Control<ClientFormValues> }) {
   return (
     <Stack gap="md">
@@ -49,7 +63,7 @@ export default function AccountAppFields({ control }: { control: Control<ClientF
         name="logo_uri"
         label="Logo URL"
         tooltip={appTip("logo_uri")}
-        rules={{ validate: validateWebUri }}
+        rules={{ validate: validateLogoUri }}
       >
         {(field) => <Input {...field} value={field.value ?? ""} placeholder="https://app.example.com/logo.png" />}
       </FormField>

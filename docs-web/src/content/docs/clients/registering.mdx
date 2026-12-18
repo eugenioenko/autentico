@@ -197,6 +197,14 @@ These fields control whether and how the client appears in the **Applications** 
 | `logo_uri` | `""` | Image shown next to the application name. RFC 7591 client metadata. |
 | `description` | `""` | Short text shown under the name. Max 1000 characters, no `<` or `>`. |
 
-`client_uri` and `logo_uri` must be `https` URLs; `http` is accepted only for `localhost`, `127.0.0.1` and `[::1]`. On update, send `""` to clear a field; omitted fields are left unchanged.
+Use absolute HTTPS URLs for `client_uri` and `logo_uri`. HTTP is also accepted for `localhost`, `127.0.0.1` and `[::1]`. On update, send `""` to clear a field. Omitted fields keep their current values.
+
+**Logo URL** also accepts a path starting with a single slash. For example, when Autentico runs at `https://idp.example.com`, the browser loads `/logos/wiki.png` from `https://idp.example.com/logos/wiki.png`. Serve the file at that address, for example through a reverse proxy. Autentico does not download or store the image.
+
+You can also point several apps at a shared host such as `https://logos.example.com/wiki.png`. The Account UI allows images from the exact logo origins of active dashboard apps. If the image redirects to a different origin, the browser must also be allowed to load images from the destination. Reload the Account UI after changing a logo host.
+
+:::note
+External logo origins (scheme, host and port) appear in the public Account UI Content Security Policy header, even for restricted apps. Paths and query strings stay out of the header. To keep internal hostnames private, use a shared image host or a same-origin path.
+:::
 
 See [Per-Client Configuration](/clients/per-client-configuration/) for fields that override global settings.

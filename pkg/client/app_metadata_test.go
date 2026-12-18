@@ -1,6 +1,7 @@
 package client
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/eugenioenko/autentico/pkg/config"
@@ -140,13 +141,32 @@ func TestValidateAppMetadata(t *testing.T) {
 		assert.NoError(t, ValidateClientCreateRequest(req), uri)
 	}
 
+	req := base
+	req.LogoURI = "/logos/wiki.png?v=1"
+	require.NoError(t, ValidateClientCreateRequest(req))
+	require.NoError(t, ValidateClientUpdateRequest(ClientUpdateRequest{LogoURI: &req.LogoURI}))
+	req.ClientURI = req.LogoURI
+	require.Error(t, ValidateClientCreateRequest(req))
+	require.Error(t, ValidateClientUpdateRequest(ClientUpdateRequest{ClientURI: &req.ClientURI}))
+
+	for _, uri := range []string{
+		"/" + strings.Repeat("x", 2048), "/%zz", "/\\evil.test/a", "/\tevil.test", "///evil.test",
+		"https://*.example.com/a", "https://*/a", "https://host;script-src/a", "https://host,evil/a",
+		"https://host:99999/a", "https://:443/a", "https://host/a\r\nX:bad",
+	} {
+		req := base
+		req.LogoURI = uri
+		assert.Error(t, ValidateClientCreateRequest(req), uri)
+		assert.Error(t, ValidateClientUpdateRequest(ClientUpdateRequest{LogoURI: &uri}), uri)
+	}
+
 	invalid := []string{
 		"javascript:alert(1)",
 		"data:image/png;base64,AAAA",
 		"http://app.example.com",
 		"ftp://app.example.com",
 		"//app.example.com",
-		"/relative/path",
+		"relative/path",
 		"https://user:pass@app.example.com",
 		"https://app.example.com/\"onerror=",
 		"https://app.example.com/<script>",
@@ -161,7 +181,7 @@ func TestValidateAppMetadata(t *testing.T) {
 		assert.Error(t, ValidateClientUpdateRequest(ClientUpdateRequest{ClientURI: strPtr(uri)}), "update client_uri "+uri)
 	}
 
-	req := base
+	req = base
 	req.Description = "<b>bold</b>"
 	assert.Error(t, ValidateClientCreateRequest(req))
 	assert.Error(t, ValidateClientUpdateRequest(ClientUpdateRequest{Description: strPtr("<img>")}))

@@ -23,6 +23,15 @@ func DeleteClient(clientID string) error {
 }
 
 func deleteClientWithName(clientID string) (string, error) {
+	name, err := deleteClientRegistration(clientID)
+	// RFC 7592 §2.3: reload after commit and release of the writer connection.
+	if err == nil {
+		RefreshAccountLogoOrigins()
+	}
+	return name, err
+}
+
+func deleteClientRegistration(clientID string) (string, error) {
 	// RFC 7592 §2.3: built-in registrations are never eligible for deletion.
 	if clientID == config.AdminClientID || clientID == config.AccountClientID {
 		return "", errBuiltInClient

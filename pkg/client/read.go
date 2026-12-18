@@ -117,11 +117,13 @@ func ClientByID(id string) (*Client, error) {
 	return queryClient("id = ? AND is_active = 1", id)
 }
 
+const accountAppFilter = `is_active = 1 AND show_in_account = 1 AND client_id NOT IN (?, ?)`
+
 // ListAccountApps returns active clients an admin has opted in to showing on
 // the account dashboard. The built-in admin and account clients are never listed.
 func ListAccountApps() ([]*Client, error) {
 	query := `SELECT ` + clientColumns + ` FROM clients
-		WHERE is_active = 1 AND show_in_account = 1 AND client_id NOT IN (?, ?)
+		WHERE ` + accountAppFilter + `
 		ORDER BY client_name COLLATE NOCASE, client_id`
 	rows, err := db.GetDB().Query(query, config.AdminClientID, config.AccountClientID)
 	if err != nil {

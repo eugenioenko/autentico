@@ -13,6 +13,7 @@ import (
 	"time"
 
 	authcode "github.com/eugenioenko/autentico/pkg/auth_code"
+	"github.com/eugenioenko/autentico/pkg/client"
 	"github.com/eugenioenko/autentico/pkg/config"
 	"github.com/eugenioenko/autentico/pkg/db"
 	"github.com/eugenioenko/autentico/pkg/idpsession"
@@ -347,4 +348,18 @@ func TestDeletingAppRemovesSessionsAndDisablesClient(t *testing.T) {
 	denied := httptest.NewRecorder()
 	HandleCheck(denied, req(a, "/check"))
 	require.Equal(t, 403, denied.Code)
+}
+
+func TestLinkedClientLogoTracksAppActivation(t *testing.T) {
+	a := fixture(t)
+	show, logo := true, "https://cdn.example.test/app.png"
+	require.NoError(t, client.UpdateClient(a.ClientID, client.ClientUpdateRequest{ShowInAccount: &show, LogoURI: &logo}))
+	require.Equal(t, "https://cdn.example.test", client.AccountLogoOrigins())
+	for _, active := range []bool{false, true} {
+		_, err := SaveApp(a.ID, AppRequest{Name: a.Name, Origin: a.Origin, AllowedReturnPaths: a.AllowedReturnPaths, IsActive: &active})
+		require.NoError(t, err)
+		require.Equal(t, active, client.AccountLogoOrigins() != "")
+	}
+	require.NoError(t, DeleteApp(a.ID))
+	require.Empty(t, client.AccountLogoOrigins())
 }

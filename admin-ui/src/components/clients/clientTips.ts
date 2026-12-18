@@ -18,7 +18,7 @@ export const tip = makeTip({
 export const appTip = makeTip({
   show_in_account: "List this client in the Applications section of the user account dashboard. Off by default.",
   client_uri: "Home page of the application. Used as the Open link on the account dashboard. Must be https (http allowed for localhost).",
-  logo_uri: "Image shown next to the application on the account dashboard. Must be https (http allowed for localhost).",
+  logo_uri: "Use /logos/app.png or an HTTPS image URL (HTTP allowed for localhost). External logo hosts appear in the public Account UI security header, even for restricted apps.",
   description: "Short description shown under the application name on the account dashboard.",
 }, "https://getautentico.dev/clients/registering");
 
