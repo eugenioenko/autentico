@@ -1,4 +1,4 @@
-import { Button, Dialog, IconButton, Menu, Tooltip, type Color } from "@yarcl/react";
+import { Button, Dialog, Field, IconButton, Input, Menu, Tooltip, type Color } from "@yarcl/react";
 import { IconDotsVertical } from "@tabler/icons-react";
 import { Fragment, useState } from "react";
 
@@ -10,6 +10,7 @@ export interface RowAction {
     title: string;
     description?: string;
     confirmLabel: string;
+    requireMatch?: { label: string; value: string };
     color?: Color;
   };
 }
@@ -18,8 +19,12 @@ export default function RowActionMenu({ label, actions }: { label: string; actio
   const [pending, setPending] = useState<RowAction | null>(null);
   const [busy, setBusy] = useState(false);
 
+  const [entered, setEntered] = useState("");
+  const match = pending?.confirmation?.requireMatch;
+  const canConfirm = !match || entered === match.value;
+
   const confirm = async () => {
-    if (!pending || busy) return;
+    if (!pending || busy || !canConfirm) return;
     setBusy(true);
     try {
       await pending.onSelect();
@@ -46,8 +51,10 @@ export default function RowActionMenu({ label, actions }: { label: string; actio
               <Menu.Item
                 color={action.danger ? "danger" : undefined}
                 onSelect={() => {
-                  if (action.confirmation) setPending(action);
-                  else action.onSelect();
+                  if (action.confirmation) {
+                    setEntered("");
+                    setPending(action);
+                  } else action.onSelect();
                 }}
               >
                 {action.label}
@@ -67,12 +74,24 @@ export default function RowActionMenu({ label, actions }: { label: string; actio
             <Button variant="ghost" color="neutral" disabled={busy} onClick={() => setPending(null)}>
               Cancel
             </Button>
-            <Button color={pending?.confirmation?.color ?? "danger"} loading={busy} onClick={confirm}>
+            <Button color={pending?.confirmation?.color ?? "danger"} disabled={!canConfirm} loading={busy} onClick={confirm}>
               {pending?.confirmation?.confirmLabel}
             </Button>
           </>
         }
-      />
+      >
+        {match && (
+          <Field label={match.label}>
+            <Input
+              value={entered}
+              onChange={(event) => setEntered(event.target.value)}
+              autoComplete="off"
+              spellCheck={false}
+              disabled={busy}
+            />
+          </Field>
+        )}
+      </Dialog>
     </>
   );
 }

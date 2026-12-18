@@ -525,7 +525,7 @@ The Admin UI is a React application (built with yarcl) embedded into the Go bina
 - Create clients with all registration options (redirect URIs, grant types, response types, scopes, auth method, client type)
 - Edit client configuration
 - View client details (including redirect URIs, grant types, and creation metadata)
-- Deactivate and reactivate clients
+- Deactivate and reactivate clients, or permanently delete an inactive client after confirming its ID
 
 **Sessions**
 

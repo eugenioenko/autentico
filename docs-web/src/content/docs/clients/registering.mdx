@@ -91,6 +91,8 @@ Store the `client_secret` immediately — it is only returned once at registrati
 
 For a temporary pause, edit **Status** in the admin UI or send `PUT /admin/api/clients/{client_id}` with `{"is_active": false}`. Set it to `true` to reactivate the registration.
 
+To delete a client in **Admin UI → Clients**, set its status to **Inactive** and save. Open **More actions → Delete permanently**, enter the exact client ID shown in the dialog and confirm. The menu hides this action for active clients and both built-in clients.
+
 <Aside type="caution">
   Both `DELETE /admin/api/clients/{client_id}` and `DELETE /oauth2/register/{client_id}` permanently remove the client, even when it is active. Update scripts that used DELETE for temporary deactivation before upgrading.
 </Aside>
