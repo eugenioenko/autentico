@@ -11,7 +11,43 @@ import (
 	wire "github.com/vjeantet/ldapserver"
 )
 
-func (s *session) search(w wire.ResponseWriter, m *wire.Message, req msg.SearchRequest) int {
+func (s *session) serveSearch(w *replyWriter, m *wire.Message, req msg.SearchRequest, code int) {
+	// RFC 4511 §4.5.1.5: keep the deadline through the last TLS write.
+	seconds := 10
+	if n := int(req.TimeLimit()); n > 0 {
+		seconds = min(seconds, n)
+	}
+	w.deadline = time.Now().Add(time.Duration(seconds) * time.Second)
+	// RFC 4511 §§4.1.11, 4.11: cancellation suppresses even an error reply.
+	if abandoned(m) {
+		return
+	}
+	switch {
+	case code == wire.LDAPResultUnavailableCriticalExtension:
+		// An unsupported critical control takes precedence over access checks.
+	case !s.canSearch:
+		code = wire.LDAPResultInsufficientAccessRights
+	default:
+		ctx, cancel := context.WithDeadline(context.Background(), w.deadline)
+		defer cancel()
+		code = s.search(ctx, w, m, req)
+	}
+	if code != wire.LDAPResultCanceled && !abandoned(m) {
+		w.Write(wire.NewSearchResultDoneResponse(code))
+	}
+}
+
+// RFC 4511 §4.11: the wire server signals Abandon on the target message.
+func abandoned(m *wire.Message) bool {
+	select {
+	case <-m.Done:
+		return true
+	default:
+		return false
+	}
+}
+
+func (s *session) search(ctx context.Context, w *replyWriter, m *wire.Message, req msg.SearchRequest) int {
 	// RFC 4511 §§4.5.1.1–2: parse DNs structurally, including escaped RDNs.
 	base, err := dn.ParseDN(string(req.BaseObject()))
 	if err != nil {
@@ -21,15 +57,10 @@ func (s *session) search(w wire.ResponseWriter, m *wire.Message, req msg.SearchR
 		return wire.LDAPResultProtocolError
 	}
 	// RFC 4511 §§4.5.1.4–5: the server limits also apply to zero client limits.
-	limit, seconds := 500, 10
+	limit := 500
 	if n := int(req.SizeLimit()); n > 0 {
 		limit = min(limit, n)
 	}
-	if n := int(req.TimeLimit()); n > 0 {
-		seconds = min(seconds, n)
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), time.Duration(seconds)*time.Second)
-	defer cancel()
 	var entries []entry
 	if len(base.RDNs) == 0 && req.Scope() == wire.SearchRequestScopeBaseObject {
 		entries = []entry{s.rootDSE()}
@@ -50,14 +81,19 @@ func (s *session) search(w wire.ResponseWriter, m *wire.Message, req msg.SearchR
 	found := false
 	for _, e := range entries {
 		// RFC 4511 §4.11: a canceled search sends no further entries.
-		select {
-		case <-m.Done:
+		if abandoned(m) {
 			return wire.LDAPResultCanceled
-		case <-ctx.Done():
-			return wire.LDAPResultTimeLimitExceeded
-		default:
 		}
-		equal := base.EqualFold(e.name)
+		if ctx.Err() != nil {
+			return wire.LDAPResultTimeLimitExceeded
+		}
+		// Directory §3: only the user and group leaves have exact names.
+		var equal bool
+		if len(e.name.RDNs) == len(s.base.RDNs)+2 {
+			equal = sameLeaf(base, e.name)
+		} else {
+			equal = base.EqualFold(e.name)
+		}
 		found = found || equal
 		if !inScope(base, e.name, equal, req.Scope()) || matches(e, req.Filter()) != yes {
 			continue
@@ -67,12 +103,24 @@ func (s *session) search(w wire.ResponseWriter, m *wire.Message, req msg.SearchR
 			return wire.LDAPResultSizeLimitExceeded
 		}
 		w.Write(e.project(req.Attributes(), bool(req.TypesOnly())))
+		// RFC 4511 §5.3: stop projecting after a transport failure.
+		if w.err != nil {
+			return wire.LDAPResultCanceled
+		}
 		limit--
 	}
 	if !found {
 		return wire.LDAPResultNoSuchObject
 	}
 	return wire.LDAPResultSuccess
+}
+
+// Directory §3: match stored names exactly, including case, while allowing
+// equivalent attribute types, escapes and case-folded container names.
+func sameLeaf(a, b *dn.DN) bool {
+	return len(a.RDNs) > 0 && len(a.RDNs) == len(b.RDNs) &&
+		a.RDNs[0].Equal(b.RDNs[0]) &&
+		(&dn.DN{RDNs: a.RDNs[1:]}).EqualFold(&dn.DN{RDNs: b.RDNs[1:]})
 }
 
 // RFC 4511 §4.5.1.2: one level excludes the base, subtree includes it.
@@ -140,18 +188,35 @@ func matches(e entry, filter msg.Filter) truth {
 		return e.any(string(f), func(string) bool { return true })
 	case msg.FilterEqualityMatch:
 		attr, want := string(f.AttributeDesc()), string(f.AssertionValue())
+		// RFC 4517 §4.2.15: compare the parsed memberOf DNs.
+		if strings.EqualFold(attr, "memberOf") {
+			target, err := dn.ParseDN(want)
+			return e.any(attr, func(v string) bool {
+				group, parseErr := dn.ParseDN(v)
+				if err != nil || parseErr != nil {
+					return strings.EqualFold(v, want)
+				}
+				return sameLeaf(target, group)
+			})
+		}
 		return e.any(attr, func(v string) bool {
-			// RFC 2307 §2.1: memberUid uses caseExactIA5Match.
-			if strings.EqualFold(attr, "memberUid") {
+			if e.caseExact(attr) {
 				return v == want
 			}
 			return strings.EqualFold(v, want)
 		})
 	case msg.FilterSubstrings:
 		attr := string(f.Type_())
-		return e.any(attr, func(v string) bool { return substring(v, f.Substrings(), strings.EqualFold(attr, "memberUid")) })
+		return e.any(attr, func(v string) bool { return substring(v, f.Substrings(), e.caseExact(attr)) })
 	}
 	return unknown
+}
+
+// RFC 2307 §2.1 and Directory §3: identity fields are case-sensitive.
+// A person's display name (cn) is not a group identity.
+func (e entry) caseExact(attr string) bool {
+	return strings.EqualFold(attr, "memberUid") || strings.EqualFold(attr, "uid") ||
+		(strings.EqualFold(attr, "cn") && e.attrs["gidNumber"] != nil && e.attrs["uid"] == nil)
 }
 
 // RFC 4511 §4.5.1.7: FALSE dominates AND, TRUE dominates OR.

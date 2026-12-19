@@ -117,14 +117,13 @@ func Start(cfg config.LDAPConfig, limiter *ratelimit.Store) (*Server, error) {
 		}
 		// RFC 4513 §3: every dispatched operation goes through TLS. The
 		// StartTLS port accepts only the upgrade before the TLS handshake.
-		ep := &endpoint{directory: d, listener: tls.NewListener(l, d.tls), done: make(chan struct{})}
+		ep := &endpoint{directory: d, listener: orderedListener{tls.NewListener(l, d.tls)}, done: make(chan struct{})}
 		ep.server = wire.NewServerWithHandlerSource(ep)
 		if transport.startTLS {
 			ep.server.OnNewConnection = startTLS
 		}
 		ep.server.ReadTimeout = time.Minute
-		ep.server.WriteTimeout = 15 * time.Second
-		ep.server.MaxMessageSize = 64 << 10
+		ep.server.MaxMessageSize = maxMessageSize
 		s.endpoints = append(s.endpoints, ep)
 	}
 	if len(s.endpoints) == 0 {
@@ -147,6 +146,8 @@ func (s *Server) Close() {
 	for _, ep := range s.endpoints {
 		// RFC 4511 §5.3: stop accepting before waiting for per-client goroutines.
 		_ = ep.listener.Close()
+	}
+	for _, ep := range s.endpoints {
 		<-ep.done
 		ep.server.Stop()
 	}

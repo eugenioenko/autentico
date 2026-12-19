@@ -51,7 +51,7 @@ func settings(t *testing.T) (config.LDAPConfig, *tls.Config) {
 	require.True(t, pool.AppendCertsFromPEM(cert))
 	return config.LDAPConfig{
 		Enabled: true, ListenAddr: "127.0.0.1:0", LDAPSListenAddr: "127.0.0.1:0",
-		BaseDN: base, BindDN: service, BindPasswordHash: hash(t, "reader-secret"), AllowedGroups: "nas, staff",
+		BaseDN: base, BindDN: service, BindPasswordHash: hash(t, "reader-secret"), AllowedGroups: "nas, staff, NAS",
 		TLSCertificate: base64.StdEncoding.EncodeToString(cert),
 		TLSPrivateKey:  base64.StdEncoding.EncodeToString(pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: keyDER})),
 	}, &tls.Config{RootCAs: pool, ServerName: "127.0.0.1", MinVersion: tls.VersionTLS12}

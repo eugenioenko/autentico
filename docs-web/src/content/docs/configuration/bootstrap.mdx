@@ -80,6 +80,8 @@ ldapsearch -x -H ldaps://localhost:1636 -D 'cn=reader,dc=example,dc=org' -W \
 
 Only the search identity can list entries. It sees the named groups and their active members. User entries expose `inetOrgPerson` and `posixAccount` attributes. An application can verify a user by binding as `uid=alice,ou=users,dc=example,dc=org` or with the exact username. This creates no Autentico browser session or token. Rebind as the search identity before searching again.
 
+Preserve the case of usernames and group names in filters and DNs. For example, `uid=Alice` and `uid=alice` can refer to different accounts. Bind with the DN returned by the search to preserve escaping.
+
 A user needs a local password and membership in a listed group. Account lockout, login rate limits, email verification and auditing apply. Simple binds cannot satisfy MFA. User binds fail when MFA is required, TOTP is enrolled, or passkey-only mode is active. Membership and deactivation changes apply on the next request. Reusing an allowed group name grants access to the replacement group.
 
 The first user and group numbers are 10001. Check for conflicts with existing file owners before connecting a NAS. The lowest numbered visible group supplies the primary group ID. Numbers persist across renames. Restore the full database to preserve mappings.

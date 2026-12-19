@@ -6,6 +6,7 @@ import (
 	"net"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/eugenioenko/autentico/pkg/audit"
 	"github.com/eugenioenko/autentico/pkg/config"
@@ -24,9 +25,23 @@ type session struct {
 	canSearch bool
 }
 
-func (s *session) ServeLDAP(w wire.ResponseWriter, m *wire.Message) {
+func (s *session) ServeLDAP(_ wire.ResponseWriter, m *wire.Message) {
+	conn := m.Client.GetConn().(*connection)
+	// RFC 4511 §4.1.11: no critical controls are supported by this profile.
+	code := wire.LDAPResultUnwillingToPerform
+	if controls := m.Controls(); controls != nil {
+		for _, c := range *controls {
+			if c.Criticality() {
+				code = wire.LDAPResultUnavailableCriticalExtension
+			}
+		}
+	}
 	// RFC 4511 §4.11: Abandon has no response and must not wait for the search.
 	if id, ok := m.ProtocolOp().(msg.AbandonRequest); ok {
+		defer func() { conn.registered <- struct{}{} }()
+		if code == wire.LDAPResultUnavailableCriticalExtension {
+			return
+		}
 		if target, found := m.Client.GetMessageByID(int(id)); found {
 			if _, search := target.ProtocolOp().(msg.SearchRequest); search {
 				target.Abandon()
@@ -34,6 +49,7 @@ func (s *session) ServeLDAP(w wire.ResponseWriter, m *wire.Message) {
 		}
 		return
 	}
+	conn.registered <- struct{}{}
 	// RFC 4511 §§4.2.1, 5.3: bound the work queued behind a slow bind or
 	// search. Close an overloaded connection instead of dropping a rebind.
 	select {
@@ -45,16 +61,7 @@ func (s *session) ServeLDAP(w wire.ResponseWriter, m *wire.Message) {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	// RFC 4511 §4.1.11: no critical controls are supported by this profile.
-	code := wire.LDAPResultUnwillingToPerform
-	if controls := m.Controls(); controls != nil {
-		for _, c := range *controls {
-			if c.Criticality() {
-				code = wire.LDAPResultUnavailableCriticalExtension
-			}
-		}
-	}
-	conn := m.Client.GetConn()
+	w := &replyWriter{conn: conn, id: m.MessageID().Int(), deadline: time.Now().Add(15 * time.Second)}
 	ip, _, _ := net.SplitHostPort(conn.RemoteAddr().String())
 	switch req := m.ProtocolOp().(type) {
 	case msg.BindRequest:
@@ -68,19 +75,10 @@ func (s *session) ServeLDAP(w wire.ResponseWriter, m *wire.Message) {
 		}
 		w.Write(wire.NewBindResponse(code))
 	case msg.SearchRequest:
-		// Directory §2: even a successful user bind is authentication only.
-		if !s.canSearch {
-			code = wire.LDAPResultInsufficientAccessRights
-		} else if code != wire.LDAPResultUnavailableCriticalExtension {
-			code = s.search(w, m, req)
-		}
-		// RFC 4511 §4.11: an abandoned search has no final response.
-		if code != wire.LDAPResultCanceled {
-			w.Write(wire.NewSearchResultDoneResponse(code))
-		}
+		s.serveSearch(w, m, req, code)
 	case msg.ExtendedRequest:
 		// RFC 4511 §4.14: TLS is already in effect.
-		if req.RequestName() == wire.NoticeOfStartTLS {
+		if code != wire.LDAPResultUnavailableCriticalExtension && req.RequestName() == wire.NoticeOfStartTLS {
 			code = wire.LDAPResultOperationsError
 		}
 		w.Write(wire.NewExtendedResponse(code))
@@ -121,11 +119,8 @@ func (s *session) bind(req msg.BindRequest, ip string) int {
 	username := name
 	// RFC 4514 §3: parse the full DN and accept only direct uid children.
 	// A bare Autentico username is also accepted for legacy clients.
-	if strings.Contains(name, "=") {
-		identity, err := dn.ParseDN(name)
-		if err != nil {
-			return wire.LDAPResultInvalidCredentials
-		}
+	if identity, err := dn.ParseDN(name); err == nil {
+		// Directory §1: a recognized service DN never falls back to a username.
 		if identity.EqualFold(s.service) {
 			if len(password) > 72 || credentialhash.Verify(s.hash, password) != nil {
 				return wire.LDAPResultInvalidCredentials
@@ -134,14 +129,12 @@ func (s *session) bind(req msg.BindRequest, ip string) int {
 			audit.Log(audit.EventLoginSuccess, nil, audit.TargetSettings, "", audit.Detail("method", "ldap_service"), ip)
 			return wire.LDAPResultSuccess
 		}
-		if len(identity.RDNs) != len(s.users.RDNs)+1 || !s.users.AncestorOfFold(identity) || len(identity.RDNs[0].Attributes) != 1 {
-			return wire.LDAPResultInvalidCredentials
+		// Directory §2: '=' is legal in a bare username, including team=blue.
+		if len(identity.RDNs) == len(s.users.RDNs)+1 && s.users.AncestorOfFold(identity) && len(identity.RDNs[0].Attributes) == 1 {
+			if rdn := identity.RDNs[0].Attributes[0]; strings.EqualFold(rdn.Type, "uid") {
+				username = rdn.Value
+			}
 		}
-		rdn := identity.RDNs[0].Attributes[0]
-		if !strings.EqualFold(rdn.Type, "uid") || rdn.Value == "" {
-			return wire.LDAPResultInvalidCredentials
-		}
-		username = rdn.Value
 	}
 	// Directory §2: verify the live membership, login policy and current name
 	// under the credential writer. Never issue browser sessions or tokens.

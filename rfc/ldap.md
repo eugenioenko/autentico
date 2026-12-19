@@ -16,6 +16,7 @@ Shutdown stops acceptance and drains LDAP handlers before closing SQLite.
 
 RFC 4511 §4.14 and RFC 4513 §3 apply. The explicit TLS port accepts a single
 StartTLS request as its first message, with no controls or request value.
+All fields must use definite BER lengths (RFC 4511 §5.1).
 It rejects plaintext binds and searches and closes on upgrade failure.
 LDAPS starts TLS immediately. Both require TLS 1.2 or later. The server
 supports a limited LDAPv3 profile. It makes no general LDAP conformance claim.
@@ -29,7 +30,9 @@ binds grant no rights. The service hash is a single-quoted bcrypt hash in
 OAuth grant, browser session or directory search permission. Writes, password
 changes, SASL, Samba attributes and SMB credentials are outside this profile.
 
-Accept the exact username or its escaped uid DN. The allowlist selects
+Accept the exact username (including an equals sign) or its escaped uid DN.
+A recognized service or user DN takes precedence over a literal username.
+Each bind reads a single snapshot of the current login policy. The allowlist selects
 groups by exact name. Renaming a group removes access under its old name.
 Recreating the old name opts that new group in. Review the allowlist when
 reusing group names. Verify active status, unchanged password, current username,
@@ -51,6 +54,10 @@ projection includes only public directory fields. No user password, token,
 TOTP seed or custom claim enters the search query. Group membership can be
 listed for accounts that cannot perform a password-only bind.
 
+User uid and group cn values are case-sensitive in both DNs and filters.
+Match attribute types and container DNs case-insensitively. Compare memberOf
+assertions as DNs so equivalent escaping and spacing work (RFC 4517 §4.2.15).
+
 Migration 28 assigns separate autoincrement user and group numbers, backfills
 existing accounts and maintains mappings on creation and hard deletion.
 The published number is 10000 plus the stored sequence. Renaming, disabling
@@ -61,6 +68,9 @@ memberships can therefore change a user's primary group.
 
 Each search reads one bounded membership snapshot. The server limits responses
 to 500 entries and searches to 10 seconds, honoring lower client limits.
+The deadline includes writing the last response. Close the connection if
+a blocked write exceeds it. Register each search before dispatching a later
+Abandon. An abandoned search sends no final response (RFC 4511 §4.11).
 At most 20000 joined rows may be projected. It reports an administrative limit
 when the snapshot exceeds that cap. LDAP messages are limited to 64 KiB and
 the cleartext upgrade to 4 KiB. No paging or referral support is advertised.
