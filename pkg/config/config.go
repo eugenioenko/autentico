@@ -6,6 +6,7 @@ import (
 	"net/url"
 	"os"
 	"strconv"
+	"sync"
 	"time"
 
 	"github.com/joho/godotenv"
@@ -311,12 +312,32 @@ var (
 		RateLimitRPM:                      20,
 		RateLimitRPMBurst:                 20,
 	}
+	valuesMu sync.RWMutex
+	// Values is directly mutable only in single-threaded test setup.
 	Values = defaultConfig
 )
 
 func GetBootstrap() *BootstrapConfig { return &Bootstrap }
 
-func Get() *Config { return &Values }
+// Get returns a consistent snapshot across settings reloads. Slice contents
+// are shared and read-only. Loaders replace them instead of editing in place.
+func Get() *Config {
+	cfg := snapshot()
+	return &cfg
+}
+
+func snapshot() Config {
+	valuesMu.RLock()
+	defer valuesMu.RUnlock()
+	return Values
+}
+
+// Publish makes a complete policy visible to all readers at once.
+func Publish(cfg Config) {
+	valuesMu.Lock()
+	Values = cfg
+	valuesMu.Unlock()
+}
 
 // GetOriginal returns the default soft config for test override purposes.
 func GetOriginal() Config { return defaultConfig }
@@ -448,7 +469,7 @@ func InitBootstrap(envFiles ...string) error {
 // GetForClient returns a copy of the current soft Config with any non-nil
 // per-client overrides applied. Pass the overrides as a ClientOverrides struct.
 func GetForClient(overrides ClientOverrides) Config {
-	cfg := Values
+	cfg := snapshot()
 	if overrides.AccessTokenExpiration != nil {
 		cfg.AuthAccessTokenExpiration = ParseDuration(*overrides.AccessTokenExpiration, cfg.AuthAccessTokenExpiration)
 	}

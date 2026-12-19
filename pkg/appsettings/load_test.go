@@ -7,6 +7,7 @@ import (
 	"github.com/eugenioenko/autentico/pkg/config"
 	testutils "github.com/eugenioenko/autentico/tests/utils"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestEnsureDefaults(t *testing.T) {
@@ -146,14 +147,53 @@ func TestLoadIntoConfig_InvalidAudienceJSON(t *testing.T) {
 	testutils.WithConfigOverride(t, func() {
 		// Set original to something known
 		config.Values.AuthAccessTokenAudience = []string{"original"}
-		
+
 		// Set invalid JSON for audience
 		_ = SetSetting("access_token_audience", "invalid-json")
 
 		err := LoadIntoConfig()
 		assert.NoError(t, err)
-		
+
 		// It should NOT have updated the audience
 		assert.Equal(t, []string{"original"}, config.Values.AuthAccessTokenAudience)
 	})
+}
+
+func TestConcurrentPolicyReload(t *testing.T) {
+	testutils.WithTestDB(t)
+	testutils.WithConfigOverride(t, func() {})
+	load := func(mode, mfa string) {
+		t.Helper()
+		require.NoError(t, SetSetting("auth_mode", mode))
+		require.NoError(t, SetSetting("require_mfa", mfa))
+		require.NoError(t, LoadIntoConfig())
+	}
+	// Both policies forbid password-only binds. A mixed snapshot could allow one.
+	load("password", "true")
+	first := config.Get()
+	stop := make(chan struct{})
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		for {
+			select {
+			case <-stop:
+				return
+			default:
+				cfg := config.Get()
+				if !cfg.RequireMfa && cfg.AuthMode == "password" {
+					t.Error("observed a partially published login policy")
+					return
+				}
+			}
+		}
+	}()
+	defer func() { close(stop); <-done }()
+	for range 10 {
+		load("password", "true")
+		load("passkey_only", "false")
+	}
+	assert.True(t, first.RequireMfa)
+	assert.Equal(t, "password", first.AuthMode)
+	assert.False(t, config.Get().RequireMfa)
 }
