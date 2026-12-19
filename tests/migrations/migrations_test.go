@@ -37,7 +37,7 @@ import (
 	_ "modernc.org/sqlite"
 )
 
-const target = 27
+const target = 28
 
 var totpKey = base64.StdEncoding.EncodeToString(bytes.Repeat([]byte{42}, 32))
 

@@ -1185,3 +1185,16 @@ its left half before base64url encoding. Published example vectors are unit test
 | OWASP Password Storage §Argon2id / RFC 9106 §3.1 | Use Argon2id version 19 with a unique salt and an appropriate memory/time profile | Opt-in: 19 MiB, two passes, one lane, 16-byte random salt, 32-byte tag |
 | OWASP Password Storage §bcrypt | Preserve verification of legacy bcrypt credentials | Implemented for passwords and client secrets, independent of the selected write algorithm |
 | Local credential hashing policy §§1–3 | Keep bcrypt default; no automatic rehash; reject unsupported PHC parameters before expensive work | Implemented; no protocol/discovery/schema changes. See [credential hashing](credential-hashing.md). |
+
+## Optional read-only LDAP profile
+
+See [LDAP implementation and limits](ldap.md). These TCP listeners add no
+OAuth grant, HTTP route, Swagger operation or OIDC discovery metadata.
+
+| Requirement | Level | Implementation |
+|---|---|---|
+| RFC 4511 §4.14 and RFC 4513 §3, StartTLS before password authentication | MUST | Explicit upgrade or implicit TLS, no plaintext credentials accepted |
+| RFC 4513 §§4–5.1, reset identity on bind and support anonymous state | MUST | Per-connection state, service-only search |
+| RFC 4513 §5.1.2, disallow nonempty name with empty password | SHOULD | Rejected |
+| RFC 4511 §§4.1.11, 4.5, critical controls and scoped searches | MUST | Reject unsupported critical controls, apply scope, selection and limits |
+| RFC 2307 §2.2 and RFC 2798 §2.2, directory projection | MAY | POSIX accounts and groups, inetOrgPerson, stable numeric IDs |

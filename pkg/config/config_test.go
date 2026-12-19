@@ -151,3 +151,22 @@ func TestGetForClientKeepsAudienceOverridesIndependent(t *testing.T) {
 	assert.Equal(t, []string{"shared-api", "second-api"}, second.AuthAccessTokenAudience)
 	assert.Equal(t, []string{"shared-api"}, Values.AuthAccessTokenAudience)
 }
+
+func TestLDAPBootstrap(t *testing.T) {
+	saved := Bootstrap
+	t.Cleanup(func() { Bootstrap = saved })
+	t.Setenv("AUTENTICO_LDAP_ENABLED", "true")
+	t.Setenv("AUTENTICO_LDAP_LISTEN_ADDR", "")
+	t.Setenv("AUTENTICO_LDAPS_LISTEN_ADDR", "127.0.0.1:1636")
+	t.Setenv("AUTENTICO_LDAP_ALLOWED_GROUPS", "nas,home")
+	t.Setenv("AUTENTICO_LDAP_TLS_PRIVATE_KEY", "key")
+	t.Setenv("AUTENTICO_LDAP_TLS_CERTIFICATE", "cert")
+	t.Setenv("AUTENTICO_LDAP_BASE_DN", "dc=test")
+	t.Setenv("AUTENTICO_LDAP_BIND_DN", "cn=reader,dc=test")
+	t.Setenv("AUTENTICO_LDAP_BIND_PASSWORD_HASH", "hash")
+	assert.NoError(t, InitBootstrap())
+	assert.Equal(t, LDAPConfig{Enabled: true, LDAPSListenAddr: "127.0.0.1:1636", AllowedGroups: "nas,home",
+		TLSPrivateKey: "key", TLSCertificate: "cert", BaseDN: "dc=test", BindDN: "cn=reader,dc=test", BindPasswordHash: "hash"}, Bootstrap.LDAP)
+	t.Setenv("AUTENTICO_LDAP_ENABLED", "mistyped")
+	assert.ErrorContains(t, InitBootstrap(), "AUTENTICO_LDAP_ENABLED")
+}
