@@ -18,9 +18,14 @@ test("an admin can opt into global logout and the user can cancel or confirm", a
   await page.getByRole("button", { name: "Save All Settings" }).click();
   expect((await saved).status()).toBe(204);
 
+  // Keep both choices reachable on a small phone.
+  await page.setViewportSize({ width: 320, height: 568 });
   await page.goto("/oauth2/logout");
   await expect(page.getByRole("heading", { name: "Sign out on all devices?" })).toBeVisible();
-  await page.getByRole("link", { name: "Cancel" }).click();
+  const cancel = page.getByRole("link", { name: "Cancel" });
+  await expect(cancel).toBeInViewport({ ratio: 1 });
+  await cancel.click();
+  await page.setViewportSize({ width: 1280, height: 720 });
   await expect(page.getByTestId("account-dashboard")).toBeVisible();
   await page.getByTestId("sign-out").click();
   await page.getByRole("button", { name: "Sign out everywhere" }).click();

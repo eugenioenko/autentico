@@ -1,11 +1,11 @@
 {{define "title"}}Sign out on all devices? · {{.ThemeTitle}}{{end}}
 {{define "content"}}
-<form class="auth-card" method="post" action="{{authURL "/logout"}}">
+<form class="auth-card logout-confirm" method="post" action="{{authURL "/logout"}}">
   {{template "logo" .}}
   <h1 class="auth-title">Sign out on all devices?</h1>
-  <p class="auth-subtitle">This will end your {{.ThemeTitle}} sessions on this device and every other device. Connected apps that support logout will be notified.</p>
+  <p class="auth-text">This ends all your {{.ThemeTitle}} sessions. Some connected apps may keep you signed in.</p>
   <input type="hidden" name="logout_confirmation" value="{{.Confirmation}}" />
   <button class="auth-btn" type="submit">Sign out everywhere</button>
-  <a class="auth-btn-secondary" href="/account/" style="margin-top:0.75rem;">Cancel</a>
+  <a class="auth-btn-secondary" href="/account/">Cancel</a>
 </form>
 {{end}}
