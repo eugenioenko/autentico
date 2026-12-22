@@ -13,6 +13,7 @@ import (
 	"github.com/eugenioenko/autentico/pkg/model"
 	testutils "github.com/eugenioenko/autentico/tests/utils"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestHandleGetSettings(t *testing.T) {
@@ -339,4 +340,46 @@ func TestHandleImportApply_InvalidJSON(t *testing.T) {
 	rr := httptest.NewRecorder()
 	HandleImportApply(rr, req)
 	assert.Equal(t, http.StatusBadRequest, rr.Code)
+}
+
+func TestSettingsBatchRollback(t *testing.T) {
+	const batch = `{"auth_mode":"password","require_mfa":"true"}`
+	for _, tc := range []struct {
+		method, path, body string
+		handle             http.HandlerFunc
+	}{
+		{http.MethodPut, "/admin/api/settings", batch, HandlePutSettings},
+		{http.MethodPost, "/admin/api/settings/import/apply", `{"version":1,"settings":` + batch + `}`, HandleImportApply},
+	} {
+		t.Run(tc.method, func(t *testing.T) {
+			testutils.WithTestDB(t)
+			testutils.WithConfigOverride(t, func() {})
+			old := map[string]string{"auth_mode": "passkey_only", "require_mfa": "false"}
+			require.NoError(t, applySettings(old))
+			// Abort the second update independently of Go's map iteration order.
+			_, err := db.GetDB().Exec(`CREATE TRIGGER reject_second AFTER UPDATE ON settings
+                WHEN (SELECT value FROM settings WHERE key='auth_mode')='password'
+                AND (SELECT value FROM settings WHERE key='require_mfa')='true'
+                BEGIN SELECT RAISE(ABORT,'reject second change'); END`)
+			require.NoError(t, err)
+			request := func() int {
+				rr := httptest.NewRecorder()
+				tc.handle(rr, httptest.NewRequest(tc.method, tc.path, strings.NewReader(tc.body)))
+				return rr.Code
+			}
+			require.Equal(t, http.StatusInternalServerError, request())
+			for key, want := range old {
+				got, err := GetSetting(key)
+				require.NoError(t, err)
+				require.Equal(t, want, got)
+			}
+			require.Equal(t, "passkey_only", config.Get().AuthMode)
+			require.False(t, config.Get().RequireMfa)
+			_, err = db.GetDB().Exec("DROP TRIGGER reject_second")
+			require.NoError(t, err)
+			require.Equal(t, http.StatusNoContent, request())
+			require.Equal(t, "password", config.Get().AuthMode)
+			require.True(t, config.Get().RequireMfa)
+		})
+	}
 }

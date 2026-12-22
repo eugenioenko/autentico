@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/eugenioenko/autentico/pkg/config"
+	"github.com/eugenioenko/autentico/pkg/db"
 	testutils "github.com/eugenioenko/autentico/tests/utils"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -164,9 +165,7 @@ func TestConcurrentPolicyReload(t *testing.T) {
 	testutils.WithConfigOverride(t, func() {})
 	load := func(mode, mfa string) {
 		t.Helper()
-		require.NoError(t, SetSetting("auth_mode", mode))
-		require.NoError(t, SetSetting("require_mfa", mfa))
-		require.NoError(t, LoadIntoConfig())
+		require.NoError(t, applySettings(map[string]string{"auth_mode": mode, "require_mfa": mfa}))
 	}
 	// Both policies forbid password-only binds. A mixed snapshot could allow one.
 	load("password", "true")
@@ -189,11 +188,44 @@ func TestConcurrentPolicyReload(t *testing.T) {
 		}
 	}()
 	defer func() { close(stop); <-done }()
+	reloaded := make(chan error, 1)
+	go func() {
+		for range 20 {
+			if err := LoadIntoConfig(); err != nil {
+				reloaded <- err
+				return
+			}
+		}
+		reloaded <- nil
+	}()
 	for range 10 {
 		load("password", "true")
 		load("passkey_only", "false")
 	}
+	require.NoError(t, <-reloaded)
 	assert.True(t, first.RequireMfa)
 	assert.Equal(t, "password", first.AuthMode)
 	assert.False(t, config.Get().RequireMfa)
+}
+
+func TestSettingsFailedCommitKeepsPolicyAndReleasesWriter(t *testing.T) {
+	testutils.WithTestDB(t)
+	testutils.WithConfigOverride(t, func() {})
+	require.NoError(t, applySettings(map[string]string{"require_mfa": "true"}))
+	// Force failure after the updated policy has been read inside the transaction.
+	_, err := db.GetDB().Exec(`CREATE TABLE deferred_check (
+        name TEXT REFERENCES settings(key) DEFERRABLE INITIALLY DEFERRED
+    );
+    CREATE TRIGGER reject_commit AFTER UPDATE ON settings
+    BEGIN INSERT INTO deferred_check VALUES ('missing'); END`)
+	require.NoError(t, err)
+	require.Error(t, applySettings(map[string]string{"require_mfa": "false"}))
+	require.True(t, config.Get().RequireMfa)
+	value, err := GetSetting("require_mfa")
+	require.NoError(t, err)
+	require.Equal(t, "true", value)
+	_, err = db.GetDB().Exec("DROP TRIGGER reject_commit")
+	require.NoError(t, err)
+	require.NoError(t, applySettings(map[string]string{"require_mfa": "false"}))
+	require.False(t, config.Get().RequireMfa)
 }

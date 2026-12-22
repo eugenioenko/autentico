@@ -107,6 +107,24 @@ func LoadIntoConfig() error {
 		return err
 	}
 
+	publishSettings(all)
+	return nil
+}
+
+// Directory §2: serialize both admin write paths with reloads. Publish only
+// the committed settings, after releasing the SQLite writer.
+func applySettings(updates map[string]string) error {
+	reloadMu.Lock()
+	defer reloadMu.Unlock()
+	all, err := saveSettings(updates)
+	if err != nil {
+		return err
+	}
+	publishSettings(all)
+	return nil
+}
+
+func publishSettings(all map[string]string) {
 	cfg := *config.Get()
 
 	if v, ok := all["access_token_expiration"]; ok {
@@ -370,7 +388,6 @@ func LoadIntoConfig() error {
 	}
 
 	config.Publish(cfg)
-	return nil
 }
 
 // IsOnboarded returns true if the onboarded setting is "true".
