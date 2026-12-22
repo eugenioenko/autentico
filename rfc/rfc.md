@@ -480,9 +480,9 @@ Note: `revocation_endpoint`, `introspection_endpoint`, and `code_challenge_metho
 |---|---|---|
 | §2 | OP MUST support GET and POST at the Logout Endpoint | `pkg/session/logout.go` `HandleLogout` (POST) + `HandleRpInitiatedLogout` (GET) |
 | §2 | POST uses Form Serialization (same params as GET) | `pkg/session/logout.go` `HandleLogout` → `rpInitiatedLogout` |
-| §2 | `id_token_hint` RECOMMENDED; expired tokens accepted | `pkg/session/logout.go` `parseIDTokenHint` — `Valid()` always returns nil |
+| §2 | `id_token_hint` RECOMMENDED, expired tokens accepted | `parseIDTokenHint` verifies the signature and allows expired tokens. Global logout also matches issuer, subject, audience and browser sid. |
 | §2 | OP MUST validate it was the issuer of the ID Token | `pkg/session/logout.go` `parseIDTokenHint` — verifies JWT signature against our key |
-| §2 | When both `client_id` and `id_token_hint` present, MUST verify they match | `pkg/session/logout.go` `rpInitiatedLogout` lines 192–207 |
+| §2 | When both identifiers are present, MUST verify they match | `pkg/session/logout.go` checks the authorized party or audience |
 | §3 | `post_logout_redirect_uri` MUST have been previously registered | `pkg/session/logout.go` `rpInitiatedLogout` — exact match against `GetPostLogoutRedirectURIs()` |
 | §3 | MUST NOT redirect if URI doesn't exactly match | `pkg/session/logout.go` `rpInitiatedLogout` — falls through to `renderLogoutSuccess` |
 | §4 | On validation failure, MUST NOT perform post-logout redirection | `pkg/session/logout.go` `rpInitiatedLogout` — invalid supplied hints and `client_id` mismatch return the logout page |
@@ -496,16 +496,17 @@ Note: `revocation_endpoint`, `introspection_endpoint`, and `code_challenge_metho
 | MUST | §2 | POST uses Form Serialization for same params as GET | ✅ Fixed (2026-04-03) — `HandleLogout` parses form params |
 | MUST | §2 | Validate OP was issuer of `id_token_hint` | ✅ Verified + annotated (2026-04-03) — JWT signature verification |
 | MUST | §2 | When both `client_id` and `id_token_hint` present, verify `client_id` matches | ✅ Fixed (2026-04-03) — mismatch aborts redirect |
-| MUST | §2 | If End-User says "yes" to logout, OP MUST log out | ✅ Verified (2026-04-22) — logout scope is the current End-User session at this OP: the IdP session resolved from the browser cookie is cascade-revoked (idp_session + all child OAuth sessions + their tokens). Other devices the subject has signed in on stay signed in, matching Keycloak/Auth0/Google. |
+| MUST | §2 | If the End-User confirms, the OP must log out the End-User | ✅ The default scope is the current browser. With `logout_all_sessions`, revoke all of the user’s sessions and tokens atomically. |
 | MUST | §2.1 | `end_session_endpoint` in discovery when RP-Initiated Logout is supported | ✅ Pre-existing |
 | MUST | §3 | `post_logout_redirect_uri` must be pre-registered | ✅ Verified + annotated (2026-04-03) — exact match against registered URIs |
 | MUST NOT | §3 | Must NOT redirect if URI doesn't match a registered value | ✅ Verified + annotated (2026-04-03) — falls through to logout page |
 | MUST NOT | §4 | Must NOT redirect when validation fails | ✅ Fixed (2026-04-03) — invalid supplied hints and `client_id` mismatch render the logout page |
 | RECOMMENDED | §2 | `id_token_hint` parameter | ✅ Supported but not required |
 | RECOMMENDED | §3 | `id_token_hint` when `post_logout_redirect_uri` is included | ✅ Verified — redirect works with `client_id` alone as "other means" per §3 |
-| SHOULD | §2 | Accept expired ID tokens when session is current/recent | ✅ Verified + annotated (2026-04-03) — `Valid()` always returns nil |
-| SHOULD | §2 | Ask End-User whether to log out | ⏭ Skipped — logout is immediate per design (API-first IdP, not interactive confirmation flow) |
-| SHOULD | §2 | Treat suspect `id_token_hint` (sid mismatch) as suspect | ⏭ Skipped — no `sid`-based session correlation in id_token_hint parsing |
+| SHOULD | §2 | Accept expired ID tokens when the session is current or recent | ✅ Matching expired ID tokens are accepted. |
+| MUST | §2 | Ask the End-User when the hint is absent or does not belong to this login | ✅ Enforced for global logout. The default single-browser mode retains its existing immediate logout behavior. |
+| SHOULD | §2 | Ask the End-User whether to log out even with a matching hint | Matching ID tokens permit immediate sign-out. |
+| SHOULD | §2 | Treat a sid mismatch as suspect | ✅ Global logout requires confirmation and suppresses the callback on mismatch. |
 | OPTIONAL | §2 | `client_id` parameter | ✅ Supported |
 | OPTIONAL | §2 | `post_logout_redirect_uri` parameter | ✅ Supported |
 | OPTIONAL | §2 | `state` parameter | ✅ Supported — passed through to redirect URI |
@@ -520,14 +521,14 @@ Note: `revocation_endpoint`, `introspection_endpoint`, and `code_challenge_metho
 | Medium | `pkg/session/logout.go` | No `client_id` vs `id_token_hint` mismatch validation | RP-Initiated Logout 1.0 §2 | ✅ Fixed (2026-04-03) |
 
 **Security Considerations (§6):**
-- [x] §6: Logout requests without a valid `id_token_hint` are a potential DoS vector — OPs should obtain explicit confirmation. Skipped: Autentico is API-first; logout without hint simply clears the IdP cookie and renders a logout page (no destructive side effects without a valid subject claim).
-- [x] §6: End-User may expect complete logout including at the OP — logout is single-device by design (current IdP session + every OAuth session born from it + their tokens are cascade-revoked). A dedicated "Sign out everywhere" action is out of scope for §6; the spec calls out "current End-User session at this OP" as the scope.
+- [x] §6: Global logout requires a current browser session and either a matching ID token or a short-lived, session-bound confirmation POST.
+- [x] §6: The signed-out page describes the completed scope. A registered post-logout redirect still takes precedence.
 
 **Discovery cross-check:**
 - [x] `end_session_endpoint` present in `/.well-known/openid-configuration` — pre-existing, verified by `TestHandleWellKnownConfig_RequiredFields`
 
 **Tests:**
-- Unit: `TestHandleLogout` — Bearer logout (positive, backward compat) ✅ Pre-existing
+- Unit: `TestGlobalLogoutConfirmation`, `TestGlobalLogoutHintBinding`, `TestGlobalLogoutRevalidatesAtConfirmation` cover the opt-in setting, stale sessions, redirect binding, replay and failed revocation.
 - Unit: `TestHandleLogout_NoAuthNoParams_ShowsLogoutPage` — POST with no auth or params renders logout page ✅ Updated (was `TestHandleLogoutMissingAuth`)
 - Unit: `TestHandleLogoutInvalidToken` — Bearer with invalid JWT → 401 ✅ Pre-existing
 - Unit: `TestHandleLogout_BasicAuth_FallsThrough` — Basic Auth falls through to spec path ✅ Updated (was `TestHandleLogoutInvalidAuthFormat`)
@@ -900,7 +901,7 @@ This is analogous to the existing "public endpoints by design" decision for intr
 | — | §2.8 | Accept 200 and 204 as success | ✅ |
 | — | §4 | Short Logout Token expiry (at most two minutes encouraged) | ✅ 2 minutes |
 
-**Triggers:** every path that ends a browser login notifies RPs after its transaction commits: RP-initiated logout, account and admin IdP session revocation, idle and max-age expiry (all through `idpsession.DeactivateWithCascade`), plus admin deactivate/delete, "revoke all sessions", "sign out other sessions", password change and password reset (through `pkg/user` and `pkg/passwordreset`). User-wide revocation sends one `sub`-only token per RP (§2.4: all of the user's sessions) unless the RP requires `sid`; revocation that keeps the caller's session sends only `sid`-scoped tokens and never the kept login's `sid`. Admin deactivation of a single OAuth session row does not notify. RPs holding a browser-login `sid` issued before the upgrade or before a CSRF key rotation will not match until they refresh or sign in again; password-grant `sid` values are unaffected. Deliveries run at most 8 at a time process-wide.
+**Triggers:** every path that ends a browser login notifies RPs after its transaction commits: default RP-initiated logout, account and admin IdP session revocation, idle and max-age expiry (all through `idpsession.DeactivateWithCascade`), plus global RP-initiated logout, admin deactivate/delete, "revoke all sessions", "sign out other sessions", password change and password reset (through `pkg/user` and `pkg/passwordreset`). User-wide revocation sends one `sub`-only token per RP (§2.4: all of the user's sessions) unless the RP requires `sid`; revocation that keeps the caller's session sends only `sid`-scoped tokens and never the kept login's `sid`. Admin deactivation of a single OAuth session row does not notify. RPs holding a browser-login `sid` issued before the upgrade or before a CSRF key rotation will not match until they refresh or sign in again; password-grant `sid` values are unaffected. Deliveries run at most 8 at a time process-wide.
 
 **Discovery cross-check:**
 - [x] `backchannel_logout_supported` and `backchannel_logout_session_supported` — `TestDiscoveryAdvertisesBackchannelLogout`
@@ -911,7 +912,7 @@ This is analogous to the existing "public endpoints by design" decision for intr
 - Unit: `TestDeactivateWithCascade_NotifiesBackchannelRPsOnce`
 - `TestNotifyConcurrentBatchesDrainAndRestart` verifies successful delivery across concurrent batches and worker restarts.
 - `TestBackchannelBoundedDelivery` verifies overflow auditing, local revocation and password reset under saturation, and cancellation at the drain deadline.
-- E2E: `TestBackchannelLogout_RPInitiatedLogoutNotifiesRP` — `sid` stable across refresh and equal to the Logout Token `sid`
+- E2E: `TestBackchannelLogout_RPInitiatedLogoutNotifiesRP` verifies the current browser sid. `TestBackchannelLogout_AllDevices` verifies two browsers and both RP notification modes.
 - E2E: `TestBackchannelLogout_AdminDeactivateUserNotifiesRP` — `sub`-only token
 
 ## RFC 6238 — TOTP replay resistance

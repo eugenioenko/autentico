@@ -49,15 +49,26 @@ curl -X POST "https://auth.example.com/oauth2/logout" \
 
 ## Session cascade
 
-When logout is triggered, Autentico performs a cascade deactivation of the current browser's IdP session:
+By default, Autentico performs a cascade deactivation of the current browser's IdP session:
 
 1. The IdP session identified by the browser cookie is deactivated
 2. All OAuth sessions linked to that IdP session are deactivated
 3. All tokens associated with those OAuth sessions are revoked
 4. The IdP session cookie is cleared from the browser
 
+## Sign out on all devices
+
+In **Settings → Sessions & Tokens**, enable **Sign out on all devices at logout** (`logout_all_sessions`). This applies to every OIDC client using the logout endpoint. No client changes or restart are needed.
+
+With this setting enabled, signing out on a phone also ends the user's desktop sessions. Autentico revokes the user's OAuth sessions, access and refresh tokens, and IdP sessions, then sends [back-channel logout notifications](/protocol/backchannel-logout/) to registered clients.
+
+- A signed ID token matching the current browser session, user and client allows immediate logout, even if the token has expired.
+- Otherwise the user chooses **Sign out everywhere** or **Cancel**. The confirmation expires in five minutes. Cancel returns to the account page without signing out.
+- A live Autentico session cookie is required. A server-to-server request with only an ID token cannot sign out the user's devices.
+- The signed-out page reports when all devices were signed out. A valid registered redirect takes precedence. An invalid or mismatched hint prevents redirection.
+
 <Aside type="note">
-Only the current browser's IdP session is affected. Sessions on other devices stay active. This is the correct behavior per the spec -- the scope is the End-User's session at this OP.
+Back-channel delivery is best effort. An app that maintains its own session must handle the notification to end it immediately. An app that checks JWT signatures offline may accept an already issued token until it expires.
 </Aside>
 
 ## Post-logout redirect

@@ -57,9 +57,9 @@ Session expiry is not stored as a column. Instead, it is computed at validation 
 
 ## Logout
 
-The `GET /oauth2/logout` endpoint is scoped to the **current End-User session at this OP** per [OpenID Connect RP-Initiated Logout 1.0 §2](https://openid.net/specs/openid-connect-rpinitiated-1_0.html). It reads the IdP session cookie, cascade-revokes that IdP session plus every OAuth session born from it (and their access/refresh tokens), clears the cookie, and redirects the user. Other devices the same subject is signed in on keep their sessions — matching Keycloak, Auth0, and Google behavior.
+By default, GET and POST requests to `/oauth2/logout` end the current browser session, its OAuth sessions and their tokens. Other devices stay signed in.
 
-A dedicated "Sign out everywhere" action is separate from RP-Initiated Logout.
+Enable [global logout](/protocol/rp-initiated-logout/#sign-out-on-all-devices) to end the user’s sessions on every device when they sign out.
 
 See [Admin UI > Sessions](/admin-ui/sessions/) for managing SSO sessions.
 

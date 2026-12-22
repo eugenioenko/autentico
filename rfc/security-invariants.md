@@ -252,6 +252,14 @@ selected algorithm; mixed hash formats/costs may have different latencies.
 See [credential hashing](credential-hashing.md) for the format, limits and rollout.
 
 
+## Global logout
+
+RP-Initiated Logout §§2, 4, 6 and Back-Channel Logout §§2.3–2.5 apply. `logout_all_sessions` defaults to false. The IdP browser cookie identifies the account. A hint alone never selects an account for revocation. To skip the prompt, require an Autentico ID token matching the issuer, subject, active client, audience and client-specific browser `sid`. An expired token can still identify the current login.
+
+The signed confirmation expires after five minutes. It binds the original client, callback and state to the HttpOnly browser cookie with a purpose-specific HMAC. Reject altered forms, expired confirmations and switched sessions. Invalid hints and client mismatches suppress redirection. Revalidate the registered callback at completion. Cancel navigates to the account page without submitting the form.
+
+Under the SQLite writer, recheck the setting, owner, browser session freshness and confirmation deadline before revoking access. Revocation consumes the initiating session, so a replay cannot end a later login. Notify clients and clear the cookie only after commit. Delivery remains best effort.
+
 ## Back-channel logout
 
 Logout Tokens are sent only after the revoking transaction commits, with a 5-second HTTP timeout and no retries (Back-Channel Logout 1.0 §2.5). Up to 8 workers share one process-wide queue of 256 pending targets. Overflow records a fixed `queue full` failure without retaining the batch or waiting for a receiver. Once handlers and cleanup finish, shutdown allows 10 seconds for delivery before cancelling requests, discarding pending targets and logging only the counts.

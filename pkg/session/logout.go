@@ -1,15 +1,16 @@
 package session
 
 import (
-	"encoding/json"
+	"errors"
 	"log/slog"
 	"net/http"
 	"net/url"
+	"time"
 
+	"github.com/eugenioenko/autentico/pkg/backchannel"
 	"github.com/eugenioenko/autentico/pkg/client"
 	"github.com/eugenioenko/autentico/pkg/config"
 	"github.com/eugenioenko/autentico/pkg/idpsession"
-	"github.com/eugenioenko/autentico/pkg/jwtutil"
 	"github.com/eugenioenko/autentico/pkg/key"
 	"github.com/eugenioenko/autentico/view"
 	"github.com/golang-jwt/jwt/v5"
@@ -17,7 +18,7 @@ import (
 
 // HandleLogout godoc
 // @Summary RP-Initiated Logout (POST)
-// @Description RP-Initiated Logout via POST (form-encoded) per OpenID Connect RP-Initiated Logout 1.0 §2.
+// @Description RP-Initiated Logout via POST per OpenID Connect RP-Initiated Logout 1.0 §2. Global logout can require confirmation.
 // @Tags oauth2
 // @Accept application/x-www-form-urlencoded
 // @Produce html
@@ -25,7 +26,9 @@ import (
 // @Param client_id formData string false "Client identifier"
 // @Param post_logout_redirect_uri formData string false "URI to redirect to after logout"
 // @Param state formData string false "Opaque value passed back to post_logout_redirect_uri"
-// @Success 200 {string} string "Signed-out confirmation page"
+// @Success 200 {string} string "Logout confirmation or signed-out page"
+// @Failure 403 {string} string "Invalid or expired logout confirmation"
+// @Failure 500 {string} string "Unable to end all sessions"
 // @Success 302 {string} string "Redirect to post_logout_redirect_uri"
 // @Router /oauth2/logout [post]
 func HandleLogout(w http.ResponseWriter, r *http.Request) {
@@ -34,7 +37,12 @@ func HandleLogout(w http.ResponseWriter, r *http.Request) {
 	// are serialized using Form Serialization.
 	parseErr := r.ParseForm()
 	if parseErr != nil {
-		slog.Warn("session: failed to parse logout POST form", "error", parseErr)
+		slog.Warn("session: failed to parse logout POST form")
+	}
+	// RP-Initiated Logout §§2, 6: only accept confirmations as a form POST.
+	if r.PostForm.Has("logout_confirmation") {
+		confirmLogout(w, r, parseErr)
+		return
 	}
 	rpInitiatedLogout(w, r,
 		r.FormValue("id_token_hint"),
@@ -45,44 +53,36 @@ func HandleLogout(w http.ResponseWriter, r *http.Request) {
 	)
 }
 
-// idTokenHintClaims holds the claims we care about from an id_token_hint.
-// ZeroClaims provides the jwt/v5 getters; parsing uses WithoutClaimsValidation
-// so that expired ID tokens are accepted per the spec.
+// RP-Initiated Logout §2: verify the signature even for expired ID tokens.
 type idTokenHintClaims struct {
-	jwtutil.ZeroClaims
-	Subject  string `json:"sub"`
-	ClientID string `json:"azp"` // authorized party
-	RawAud   interface{}
+	jwt.RegisteredClaims
+	ClientID   string `json:"azp"`
+	SessionID  string `json:"sid"`
+	TokenType  string `json:"typ"`
+	headerType string
 }
 
-func (c *idTokenHintClaims) UnmarshalJSON(b []byte) error {
-	var raw map[string]interface{}
-	if err := json.Unmarshal(b, &raw); err != nil {
-		return err
+func (c *idTokenHintClaims) clientID() string {
+	if c.ClientID != "" {
+		return c.ClientID
 	}
-	if v, ok := raw["sub"].(string); ok {
-		c.Subject = v
-	}
-	if v, ok := raw["azp"].(string); ok {
-		c.ClientID = v
-	}
-	c.RawAud = raw["aud"]
-	return nil
-}
-
-// audClientID returns the first audience value as a client_id candidate.
-func (c *idTokenHintClaims) audClientID() string {
-	switch v := c.RawAud.(type) {
-	case string:
-		return v
-	case []interface{}:
-		if len(v) > 0 {
-			if s, ok := v[0].(string); ok {
-				return s
-			}
-		}
+	if len(c.Audience) > 0 {
+		return c.Audience[0]
 	}
 	return ""
+}
+
+// RP-Initiated Logout §2: only an ID token belonging to this browser's
+// session with the RP can bypass confirmation. A signature alone also
+// authenticates access tokens and Back-Channel Logout tokens.
+func (c *idTokenHintClaims) matches(current *idpsession.IdpSession) bool {
+	if c == nil || c.headerType != "JWT" || c.TokenType != "" || c.Issuer != config.GetBootstrap().AppAuthIssuer ||
+		c.Subject != current.UserID || c.IssuedAt == nil || c.ExpiresAt == nil || len(c.Audience) != 1 ||
+		c.clientID() == "" || c.Audience[0] != c.clientID() || c.SessionID != backchannel.SessionID(current.ID, c.clientID()) {
+		return false
+	}
+	_, err := client.ClientByClientID(c.clientID())
+	return err == nil
 }
 
 // parseIDTokenHint parses an ID token hint without validating expiry.
@@ -95,26 +95,30 @@ func parseIDTokenHint(hint string) *idTokenHintClaims {
 	claims := &idTokenHintClaims{}
 	// RP-Initiated Logout 1.0 §2: the OP SHOULD accept ID Tokens even when the
 	// exp time has passed — skip claims validation, signature is still verified.
-	_, err := jwt.ParseWithClaims(hint, claims, func(t *jwt.Token) (interface{}, error) {
+	token, err := jwt.ParseWithClaims(hint, claims, func(t *jwt.Token) (interface{}, error) {
 		return key.VerificationKey(), nil
 	}, jwt.WithoutClaimsValidation(), jwt.WithValidMethods([]string{key.Alg()}))
 	if err != nil {
 		return nil
 	}
+	claims.headerType, _ = token.Header["typ"].(string)
 	return claims
 }
 
 // HandleRpInitiatedLogout godoc
 // @Summary RP-Initiated Logout (GET)
 // @Description OIDC RP-Initiated Logout per OpenID Connect RP-Initiated Logout 1.0 §2.
-// @Description Clears the IdP session and optionally redirects to post_logout_redirect_uri.
+// @Description Ends the current browser session by default. Global logout can require confirmation.
 // @Tags oauth2
 // @Produce html
 // @Param id_token_hint query string false "Previously issued ID token"
 // @Param post_logout_redirect_uri query string false "URI to redirect to after logout"
 // @Param state query string false "Opaque value passed back to post_logout_redirect_uri"
 // @Param client_id query string false "Client identifier (used to validate post_logout_redirect_uri when no id_token_hint)"
+// @Success 200 {string} string "Logout confirmation or signed-out page"
 // @Success 302 {string} string "Redirect"
+// @Failure 403 {string} string "Session changed during logout"
+// @Failure 500 {string} string "Unable to end all sessions"
 // @Router /oauth2/logout [get]
 func HandleRpInitiatedLogout(w http.ResponseWriter, r *http.Request) {
 	// RP-Initiated Logout 1.0 §2: OPs MUST support the use of the HTTP GET and
@@ -141,53 +145,68 @@ func rpInitiatedLogout(w http.ResponseWriter, r *http.Request, idTokenHint, post
 	// present, the OP MUST verify that the Client Identifier matches the one
 	// used when issuing the ID Token.
 	if clientIDParam != "" && hints != nil {
-		hintClientID := hints.ClientID
-		if hintClientID == "" {
-			hintClientID = hints.audClientID()
-		}
+		hintClientID := hints.clientID()
 		if hintClientID != "" && hintClientID != clientIDParam {
 			// RP-Initiated Logout 1.0 §4: If any validation fails, operations
 			// requiring the failed information MUST be aborted and the OP MUST NOT
 			// perform post-logout redirection.
-			slog.Warn("session: client_id does not match id_token_hint",
-				"client_id_param", clientIDParam, "hint_client_id", hintClientID)
+			slog.Warn("session: client_id does not match id_token_hint")
 			invalidRequest = true
 		}
 	}
 
-	// RP-Initiated Logout 1.0 §2: scope is the End-User's session at this OP —
-	// cascade only the IdP session resolved from the browser cookie, so other
-	// devices stay signed in.
-	if currentIdpSessionID := idpsession.ReadCookie(r); currentIdpSessionID != "" {
-		if err := idpsession.DeactivateWithCascade(currentIdpSessionID); err != nil {
-			slog.Warn("session: cascade revocation during logout failed",
-				"idp_session_id", currentIdpSessionID, "error", err)
-		}
-	}
-
-	// RP-Initiated Logout 1.0 §2: Always clear the IdP session cookie regardless
-	// of token hint presence.
-	idpsession.ClearCookie(w)
-
-	// RP-Initiated Logout 1.0 §4: invalid encodings, supplied hints or client
-	// bindings must not become an omitted-hint redirect. Always complete local
-	// logout before rendering the signed-out page for a failed validation.
-	if invalidRequest {
-		slog.Warn("session: invalid logout request")
-		renderLogoutSuccess(w, r, "")
-		return
-	}
-
-	// Resolve which client to use for post_logout_redirect_uri validation.
 	resolvedClientID := clientIDParam
 	if resolvedClientID == "" && hints != nil {
-		if hints.ClientID != "" {
-			resolvedClientID = hints.ClientID
-		} else {
-			resolvedClientID = hints.audClientID()
+		resolvedClientID = hints.clientID()
+	}
+	// RP-Initiated Logout §4: invalid hints or client bindings must
+	// never turn into an omitted-hint redirect after confirmation.
+	callback := logoutCallback{ClientID: resolvedClientID, URI: postLogoutRedirectURI, State: state}
+	if invalidRequest {
+		callback = logoutCallback{}
+	}
+
+	sessionID := idpsession.ReadCookie(r)
+	cfg := config.Get()
+	if cfg.LogoutAllSessions && sessionID != "" {
+		current, err := idpsession.IdpSessionByID(sessionID)
+		if err != nil && !errors.Is(err, idpsession.ErrSessionNotFound) {
+			view.RenderError(w, r, http.StatusInternalServerError, "Could not check your session. Please try again.")
+			return
+		}
+		// RP-Initiated Logout §2: only a live OP session authorizes global logout.
+		if idpsession.IsFresh(current, cfg, time.Now()) {
+			if invalidRequest || !hints.matches(current) {
+				// §2: "the OP MUST ask the End-User this question" for a
+				// missing hint or one that does not belong to this login.
+				if hints != nil {
+					callback = logoutCallback{}
+				}
+				askLogout(w, r, current, callback)
+				return
+			}
+			logoutEverywhere(w, r, current, callback, time.Time{})
+			return
 		}
 	}
 
+	// RP-Initiated Logout §2: default to this browser's session only.
+	// Missing or expired cookies cannot authorize revoking other devices.
+	if sessionID != "" {
+		if err := idpsession.DeactivateWithCascade(sessionID); err != nil {
+			slog.Warn("session: cascade revocation during logout failed", "error", err)
+		}
+	}
+	idpsession.ClearCookie(w)
+	callback.finish(w, r, false)
+}
+
+type logoutCallback struct {
+	ClientID, URI, State string
+}
+
+func (cb logoutCallback) finish(w http.ResponseWriter, r *http.Request, all bool) {
+	resolvedClientID, postLogoutRedirectURI, state := cb.ClientID, cb.URI, cb.State
 	// RP-Initiated Logout 1.0 §3: post_logout_redirect_uri MUST have been
 	// previously registered with the OP. The OP MUST NOT perform post-logout
 	// redirection if the value does not exactly match a registered URI.
@@ -220,7 +239,7 @@ func rpInitiatedLogout(w http.ResponseWriter, r *http.Request, idTokenHint, post
 	// RP-Initiated Logout 1.0 §4: When the OP detects errors or no valid
 	// redirect URI is available, the OP MUST NOT perform post-logout redirection.
 	// It MAY display a signed-out confirmation page.
-	renderLogoutSuccess(w, r, resolvedClientID)
+	renderLogoutSuccess(w, r, resolvedClientID, all)
 }
 
 // logoutSuccessLink picks the link on the signed-out page: the home page of
@@ -243,7 +262,7 @@ func logoutSuccessLink(clientID string) (href, label string) {
 	return href, label
 }
 
-func renderLogoutSuccess(w http.ResponseWriter, r *http.Request, clientID string) {
+func renderLogoutSuccess(w http.ResponseWriter, r *http.Request, clientID string, all bool) {
 	cfg := config.Get()
 	tmpl, err := view.ParseTemplate("logout_success")
 	if err != nil {
@@ -252,6 +271,7 @@ func renderLogoutSuccess(w http.ResponseWriter, r *http.Request, clientID string
 		return
 	}
 	data := map[string]any{
+		"AllSessions":  all,
 		"ThemeTitle":   cfg.Theme.Title,
 		"ThemeLogoUrl": cfg.Theme.LogoUrl,
 	}

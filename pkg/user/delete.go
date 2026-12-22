@@ -14,13 +14,19 @@ import (
 // RevokeAllUserAccess revokes all tokens, OAuth sessions, and IdP sessions
 // for a user.
 func RevokeAllUserAccess(userID string) error {
-	return revokeUserAccess(userID, "")
+	return revokeUserAccess(userID, "", nil)
+}
+
+// RevokeAllUserAccessIf checks the initiating browser session under the
+// same SQLite writer as revocation (RP-Initiated Logout 1.0 §2).
+func RevokeAllUserAccessIf(userID string, check func(*sql.Tx) error) error {
+	return revokeUserAccess(userID, "", check)
 }
 
 // RevokeOtherUserAccess revokes all tokens, OAuth sessions, and IdP sessions
 // for a user except the session identified by keepAccessToken.
 func RevokeOtherUserAccess(userID, keepAccessToken string) error {
-	return revokeUserAccess(userID, keepAccessToken)
+	return revokeUserAccess(userID, keepAccessToken, nil)
 }
 
 // revokeUserAccess is the shared implementation. When excludeToken is empty,
@@ -28,9 +34,15 @@ func RevokeOtherUserAccess(userID, keepAccessToken string) error {
 //
 // All UPDATEs run inside a single transaction so the three tables never
 // disagree about which sessions are alive.
-func revokeUserAccess(userID, excludeToken string) error {
+func revokeUserAccess(userID, excludeToken string, check func(*sql.Tx) error) error {
 	var targets []backchannel.Target
 	err := mutateUser(userID, false, func(tx *sql.Tx) error {
+		// RP-Initiated Logout §2: a stale session cannot revoke later logins.
+		if check != nil {
+			if err := check(tx); err != nil {
+				return err
+			}
+		}
 		var err error
 		targets, err = revokeUserAccessTx(tx, userID, excludeToken)
 		return err
