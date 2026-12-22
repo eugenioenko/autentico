@@ -5,6 +5,7 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"sync"
 
 	"github.com/eugenioenko/autentico/pkg/config"
 )
@@ -94,14 +95,37 @@ func EnsureDefaults() error {
 	return nil
 }
 
-// LoadIntoConfig reads all settings from the DB and populates config.Values.
+var reloadMu sync.Mutex
+
+// LoadIntoConfig serializes reloads so an older DB read cannot overwrite a
+// newer policy. Readers keep using the previous snapshot until publication.
 func LoadIntoConfig() error {
+	reloadMu.Lock()
+	defer reloadMu.Unlock()
 	all, err := GetAllSettings()
 	if err != nil {
 		return err
 	}
 
-	cfg := config.Values
+	publishSettings(all)
+	return nil
+}
+
+// Directory §2: serialize both admin write paths with reloads. Publish only
+// the committed settings, after releasing the SQLite writer.
+func applySettings(updates map[string]string) error {
+	reloadMu.Lock()
+	defer reloadMu.Unlock()
+	all, err := saveSettings(updates)
+	if err != nil {
+		return err
+	}
+	publishSettings(all)
+	return nil
+}
+
+func publishSettings(all map[string]string) {
+	cfg := *config.Get()
 
 	if v, ok := all["access_token_expiration"]; ok {
 		cfg.AuthAccessTokenExpirationStr = v
@@ -363,8 +387,7 @@ func LoadIntoConfig() error {
 		}
 	}
 
-	config.Values = cfg
-	return nil
+	config.Publish(cfg)
 }
 
 // IsOnboarded returns true if the onboarded setting is "true".

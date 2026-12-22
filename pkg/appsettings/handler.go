@@ -167,14 +167,11 @@ func HandlePutSettings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	for k, v := range updates {
-		if err := SetSetting(k, v); err != nil {
-			utils.WriteErrorResponse(w, http.StatusInternalServerError, "server_error", "Failed to update settings")
-			return
-		}
+	// Directory §2: commit and publish the full policy before reporting success.
+	if err := applySettings(updates); err != nil {
+		utils.WriteErrorResponse(w, http.StatusInternalServerError, "server_error", "Failed to update settings")
+		return
 	}
-
-	_ = LoadIntoConfig()
 
 	audit.Log(audit.EventSettingsUpdated, audit.ActorFromRequest(r), audit.TargetSettings, "", nil, utils.GetClientIP(r))
 
@@ -300,20 +297,16 @@ func HandleImportApply(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	for k, v := range payload.Settings {
-		if protected[k] {
-			continue
-		}
-		if _, known := defaults[k]; !known {
-			continue
-		}
-		if err := SetSetting(k, v); err != nil {
-			utils.WriteErrorResponse(w, http.StatusInternalServerError, "server_error", "Failed to apply settings")
-			return
+	for k := range payload.Settings {
+		if _, known := defaults[k]; protected[k] || !known {
+			delete(payload.Settings, k)
 		}
 	}
-
-	_ = LoadIntoConfig()
+	// Directory §2: imports use the same atomic update as the settings form.
+	if err := applySettings(payload.Settings); err != nil {
+		utils.WriteErrorResponse(w, http.StatusInternalServerError, "server_error", "Failed to apply settings")
+		return
+	}
 	audit.Log(audit.EventSettingsImported, audit.ActorFromRequest(r), audit.TargetSettings, "", nil, utils.GetClientIP(r))
 	w.WriteHeader(http.StatusNoContent)
 }

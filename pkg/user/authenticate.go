@@ -19,6 +19,12 @@ var ErrAccountLocked = errors.New("account is temporarily locked due to too many
 // and enforces account lockout on repeated failures. Both AuthenticateUser and
 // VerifyPassword delegate to this so lockout policy is defined in one place.
 func verifyPasswordWithLockout(usr *User, password string) error {
+	return verifyPasswordForPolicy(usr, password, nil)
+}
+
+// A login policy runs under the same writer as the active account and
+// password recheck, before changing the shared failed-attempt budget.
+func verifyPasswordForPolicy(usr *User, password string, policy func(*sql.Tx, string, *config.Config) error) error {
 	cfg := config.Get()
 	// OWASP Authentication §Account Lockout: verify the credential hash outside the writer,
 	// then check current credentials/lockout and account every failed attempt atomically.
@@ -45,6 +51,13 @@ func verifyPasswordWithLockout(usr *User, password string) error {
 		if cfg.AuthAccountLockoutMaxAttempts > 0 && locked.Valid && locked.Time.After(time.Now()) {
 			authenticationErr = ErrAccountLocked
 			return nil
+		}
+		// RFC 4513 §5.1.3: a restricted login channel must not consume or
+		// reset the lockout budget for accounts it cannot authenticate.
+		if policy != nil {
+			if err := policy(tx, usr.ID, cfg); err != nil {
+				return err
+			}
 		}
 		if !matches {
 			authenticationErr = fmt.Errorf("invalid password")
@@ -87,6 +100,13 @@ func ConfirmPassword(userID, password string) (PasswordConfirmation, error) {
 // AuthenticateUser checks if the provided username and password match a user in the database.
 // It enforces account lockout after repeated failed attempts when configured.
 func AuthenticateUser(username, password string) (*User, error) {
+	return AuthenticateUserWithPolicy(username, password, nil)
+}
+
+// AuthenticateUserWithPolicy adds a channel-specific eligibility check to a
+// password login. Use the supplied transaction for account reads and the
+// same read-only policy snapshot as the lockout checks (Directory §2).
+func AuthenticateUserWithPolicy(username, password string, policy func(*sql.Tx, string, *config.Config) error) (*User, error) {
 	var user User
 	var lockedUntil *time.Time
 	var email, passwordHash sql.NullString
@@ -127,7 +147,7 @@ func AuthenticateUser(username, password string) (*User, error) {
 		return nil, fmt.Errorf("invalid username or password")
 	}
 
-	if err := verifyPasswordWithLockout(&user, password); err != nil {
+	if err := verifyPasswordForPolicy(&user, password, policy); err != nil {
 		if errors.Is(err, ErrAccountLocked) {
 			return nil, ErrAccountLocked
 		}

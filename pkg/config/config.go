@@ -6,6 +6,7 @@ import (
 	"net/url"
 	"os"
 	"strconv"
+	"sync"
 	"time"
 
 	"github.com/joho/godotenv"
@@ -35,10 +36,20 @@ const (
 	CredentialHashArgon2id = "argon2id"
 )
 
+// LDAPConfig is immutable for the lifetime of the listeners (rfc/ldap.md §1).
+type LDAPConfig struct {
+	Enabled                          bool
+	ListenAddr, LDAPSListenAddr      string
+	TLSPrivateKey, TLSCertificate    string
+	BaseDN, BindDN, BindPasswordHash string
+	AllowedGroups                    string
+}
+
 // BootstrapConfig holds immutable infrastructure settings loaded from environment
 // variables at startup. AppDomain, AppHost, AppPort, and AppAuthIssuer are derived
 // from AppURL and AppOAuthPath — they are not read from env vars directly.
 type BootstrapConfig struct {
+	LDAP              LDAPConfig
 	JwtSigningAlg     string
 	CredentialHashAlg string // AUTENTICO_CREDENTIAL_HASH_ALG; verification always supports both formats.
 	DbFilePath        string
@@ -301,12 +312,32 @@ var (
 		RateLimitRPM:                      20,
 		RateLimitRPMBurst:                 20,
 	}
+	valuesMu sync.RWMutex
+	// Values is directly mutable only in single-threaded test setup.
 	Values = defaultConfig
 )
 
 func GetBootstrap() *BootstrapConfig { return &Bootstrap }
 
-func Get() *Config { return &Values }
+// Get returns a consistent snapshot across settings reloads. Slice contents
+// are shared and read-only. Loaders replace them instead of editing in place.
+func Get() *Config {
+	cfg := snapshot()
+	return &cfg
+}
+
+func snapshot() Config {
+	valuesMu.RLock()
+	defer valuesMu.RUnlock()
+	return Values
+}
+
+// Publish makes a complete policy visible to all readers at once.
+func Publish(cfg Config) {
+	valuesMu.Lock()
+	Values = cfg
+	valuesMu.Unlock()
+}
 
 // GetOriginal returns the default soft config for test override purposes.
 func GetOriginal() Config { return defaultConfig }
@@ -375,7 +406,23 @@ func InitBootstrap(envFiles ...string) error {
 		}
 	}
 
+	// RFC 4513 §5.1.3: LDAP credentials and listeners are bootstrap-only.
+	ldapEnabled, err := strconv.ParseBool(getEnv("AUTENTICO_LDAP_ENABLED", "false"))
+	if err != nil {
+		return fmt.Errorf("invalid AUTENTICO_LDAP_ENABLED: expected a boolean")
+	}
 	next := BootstrapConfig{
+		LDAP: LDAPConfig{
+			Enabled:          ldapEnabled,
+			ListenAddr:       getEnv("AUTENTICO_LDAP_LISTEN_ADDR", ":389"),
+			LDAPSListenAddr:  getEnv("AUTENTICO_LDAPS_LISTEN_ADDR", ":636"),
+			TLSPrivateKey:    getEnv("AUTENTICO_LDAP_TLS_PRIVATE_KEY", ""),
+			TLSCertificate:   getEnv("AUTENTICO_LDAP_TLS_CERTIFICATE", ""),
+			BaseDN:           getEnv("AUTENTICO_LDAP_BASE_DN", "dc=autentico,dc=local"),
+			BindDN:           getEnv("AUTENTICO_LDAP_BIND_DN", ""),
+			BindPasswordHash: getEnv("AUTENTICO_LDAP_BIND_PASSWORD_HASH", ""),
+			AllowedGroups:    getEnv("AUTENTICO_LDAP_ALLOWED_GROUPS", ""),
+		},
 		DbFilePath:                        getEnv("AUTENTICO_DB_FILE_PATH", "./autentico.db"),
 		AppURL:                            appURL,
 		AppOAuthPath:                      oauthPath,
@@ -422,7 +469,7 @@ func InitBootstrap(envFiles ...string) error {
 // GetForClient returns a copy of the current soft Config with any non-nil
 // per-client overrides applied. Pass the overrides as a ClientOverrides struct.
 func GetForClient(overrides ClientOverrides) Config {
-	cfg := Values
+	cfg := snapshot()
 	if overrides.AccessTokenExpiration != nil {
 		cfg.AuthAccessTokenExpiration = ParseDuration(*overrides.AccessTokenExpiration, cfg.AuthAccessTokenExpiration)
 	}

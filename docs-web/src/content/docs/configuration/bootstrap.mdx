@@ -32,6 +32,62 @@ Never commit `.env` to source control. It contains your signing key and all cryp
 | `AUTENTICO_DB_FILE_PATH` | `./autentico.db` | Path to the SQLite database file. The directory must exist and be writable. Use an absolute path in production. |
 | `AUTENTICO_LISTEN_PORT` | _(derived from `APP_URL`)_ | Override the port the server binds to locally. Useful when a reverse proxy handles TLS and the public `AUTENTICO_APP_URL` port differs from the local bind port. Defaults to the port in `AUTENTICO_APP_URL`. |
 
+## Read-only LDAP
+
+Enable this optional server for clients that can look up accounts and verify passwords through LDAP. Configure each client with a dedicated search identity, then bind with the returned user DN and the user's password. Keep user and group management in Autentico.
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `AUTENTICO_LDAP_ENABLED` | `false` | Start the LDAP listeners with Autentico. |
+| `AUTENTICO_LDAP_LISTEN_ADDR` | `:389` | StartTLS listener. Set an empty value to disable. |
+| `AUTENTICO_LDAPS_LISTEN_ADDR` | `:636` | Implicit TLS listener. Set an empty value to disable. |
+| `AUTENTICO_LDAP_TLS_CERTIFICATE` | Empty | Base64-encoded PEM certificate chain, leaf first. |
+| `AUTENTICO_LDAP_TLS_PRIVATE_KEY` | Empty | Base64-encoded PEM TLS private key. Keep it separate from the JWT signing key. |
+| `AUTENTICO_LDAP_BASE_DN` | `dc=autentico,dc=local` | Directory root. |
+| `AUTENTICO_LDAP_BIND_DN` | Empty | Dedicated search identity of the form `cn=reader,<base DN>`. |
+| `AUTENTICO_LDAP_BIND_PASSWORD_HASH` | Empty | Single-quoted bcrypt hash for the search identity. |
+| `AUTENTICO_LDAP_ALLOWED_GROUPS` | Empty | Comma-separated, case-sensitive Autentico group names. Required when enabled. |
+
+### Setup
+
+1. Create a group such as `nas` in Autentico and add the users who need access.
+2. Obtain a TLS certificate for the host your clients will connect to. Encode the certificate chain and key with `openssl base64 -A -in fullchain.pem` and `openssl base64 -A -in privkey.pem`. Protect the output as you would the original files.
+3. Generate a separate password for the search identity. Run `htpasswd -nBC 12 reader` and enter the password at the prompt. Copy the hash after `reader:` between single quotes so the dollar signs survive .env parsing. Give the client the original password.
+4. Edit the LDAP section of `.env` and restart Autentico. The following example serves only local clients on unprivileged ports. To serve a NAS, bind to a reachable private address and restrict network access to trusted clients. In containers, publish the ports you intend to use.
+
+```dotenv
+AUTENTICO_LDAP_ENABLED=true
+AUTENTICO_LDAP_LISTEN_ADDR=127.0.0.1:1389
+AUTENTICO_LDAPS_LISTEN_ADDR=127.0.0.1:1636
+AUTENTICO_LDAP_TLS_CERTIFICATE=<base64 certificate chain>
+AUTENTICO_LDAP_TLS_PRIVATE_KEY=<base64 private key>
+AUTENTICO_LDAP_BASE_DN=dc=example,dc=org
+AUTENTICO_LDAP_BIND_DN=cn=reader,dc=example,dc=org
+AUTENTICO_LDAP_BIND_PASSWORD_HASH='<bcrypt hash>'
+AUTENTICO_LDAP_ALLOWED_GROUPS=nas
+```
+
+Use a hostname matching the certificate and configure your client to trust its issuing CA. For the loopback example, use a certificate valid for `localhost`. Test both listeners with OpenLDAP.
+
+```bash
+ldapsearch -x -ZZ -H ldap://localhost:1389 -D 'cn=reader,dc=example,dc=org' -W \
+  -b 'ou=users,dc=example,dc=org' '(objectClass=posixAccount)' uid uidNumber gidNumber memberOf
+ldapsearch -x -H ldaps://localhost:1636 -D 'cn=reader,dc=example,dc=org' -W \
+  -b 'ou=groups,dc=example,dc=org' '(objectClass=posixGroup)' cn gidNumber memberUid
+```
+
+### Access and compatibility
+
+Only the search identity can list entries. It sees the named groups and their active members. User entries expose `inetOrgPerson` and `posixAccount` attributes. An application can verify a user by binding as `uid=alice,ou=users,dc=example,dc=org` or with the exact username. This creates no Autentico browser session or token. Rebind as the search identity before searching again.
+
+Preserve the case of usernames and group names in filters and DNs. For example, `uid=Alice` and `uid=alice` can refer to different accounts. Bind with the DN returned by the search to preserve escaping.
+
+A user needs a local password and membership in a listed group. Account lockout, login rate limits, email verification and auditing apply. Simple binds cannot satisfy MFA. User binds fail when MFA is required, TOTP is enrolled, or passkey-only mode is active. Membership and deactivation changes apply on the next request. Reusing an allowed group name grants access to the replacement group.
+
+The first user and group numbers are 10001. Check for conflicts with existing file owners before connecting a NAS. The lowest numbered visible group supplies the primary group ID. Numbers persist across renames. Restore the full database to preserve mappings.
+
+The StartTLS port requires the upgrade as the first request. Searches support base, one-level and subtree scope, equality, presence, substring and boolean filters. The limits are 500 returned entries, 10 seconds and 20,000 joined rows. Paging, writes, password changes and Samba/SMB authentication are outside this profile.
+
 ## Cryptographic secrets
 
 All secrets are generated by `autentico init`. In production, inject them as environment variables from a secrets manager rather than committing them to `.env`.

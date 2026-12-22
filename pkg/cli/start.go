@@ -40,6 +40,7 @@ import (
 	"github.com/eugenioenko/autentico/pkg/idpsession"
 	"github.com/eugenioenko/autentico/pkg/introspect"
 	"github.com/eugenioenko/autentico/pkg/key"
+	"github.com/eugenioenko/autentico/pkg/ldap"
 	"github.com/eugenioenko/autentico/pkg/login"
 	"github.com/eugenioenko/autentico/pkg/magiclink"
 	"github.com/eugenioenko/autentico/pkg/mfa"
@@ -137,6 +138,10 @@ func runStart(c *cli.Context, federationLogin *federation.LoginHandler) error {
 		log.Printf("warning: could not ensure settings defaults: %v", err)
 	}
 	if err := appsettings.LoadIntoConfig(); err != nil {
+		// Directory §2: never expose password binds with fallback MFA and lockout defaults.
+		if bs.LDAP.Enabled {
+			return fmt.Errorf("cannot load login policy for LDAP: %w", err)
+		}
 		log.Printf("warning: could not load settings from DB: %v", err)
 	}
 
@@ -347,6 +352,13 @@ func runStart(c *cli.Context, federationLogin *federation.LoginHandler) error {
 
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
+
+	// RFC 4513 §3: start only configured TLS-capable directory listeners.
+	directory, err := ldap.Start(bs.LDAP, limiterStore)
+	if err != nil {
+		return fmt.Errorf("start LDAP: %w", err)
+	}
+	defer directory.Close()
 
 	cleanupDone := cleanup.Start(ctx, cfg.CleanupInterval, cfg.CleanupRetention, func() {
 		limiterStore.Cleanup(10 * time.Minute)

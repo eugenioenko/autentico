@@ -5,8 +5,10 @@ import (
 	"time"
 
 	"github.com/eugenioenko/autentico/pkg/config"
+	"github.com/eugenioenko/autentico/pkg/db"
 	testutils "github.com/eugenioenko/autentico/tests/utils"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestEnsureDefaults(t *testing.T) {
@@ -146,14 +148,84 @@ func TestLoadIntoConfig_InvalidAudienceJSON(t *testing.T) {
 	testutils.WithConfigOverride(t, func() {
 		// Set original to something known
 		config.Values.AuthAccessTokenAudience = []string{"original"}
-		
+
 		// Set invalid JSON for audience
 		_ = SetSetting("access_token_audience", "invalid-json")
 
 		err := LoadIntoConfig()
 		assert.NoError(t, err)
-		
+
 		// It should NOT have updated the audience
 		assert.Equal(t, []string{"original"}, config.Values.AuthAccessTokenAudience)
 	})
+}
+
+func TestConcurrentPolicyReload(t *testing.T) {
+	testutils.WithTestDB(t)
+	testutils.WithConfigOverride(t, func() {})
+	load := func(mode, mfa string) {
+		t.Helper()
+		require.NoError(t, applySettings(map[string]string{"auth_mode": mode, "require_mfa": mfa}))
+	}
+	// Both policies forbid password-only binds. A mixed snapshot could allow one.
+	load("password", "true")
+	first := config.Get()
+	stop := make(chan struct{})
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		for {
+			select {
+			case <-stop:
+				return
+			default:
+				cfg := config.Get()
+				if !cfg.RequireMfa && cfg.AuthMode == "password" {
+					t.Error("observed a partially published login policy")
+					return
+				}
+			}
+		}
+	}()
+	defer func() { close(stop); <-done }()
+	reloaded := make(chan error, 1)
+	go func() {
+		for range 20 {
+			if err := LoadIntoConfig(); err != nil {
+				reloaded <- err
+				return
+			}
+		}
+		reloaded <- nil
+	}()
+	for range 10 {
+		load("password", "true")
+		load("passkey_only", "false")
+	}
+	require.NoError(t, <-reloaded)
+	assert.True(t, first.RequireMfa)
+	assert.Equal(t, "password", first.AuthMode)
+	assert.False(t, config.Get().RequireMfa)
+}
+
+func TestSettingsFailedCommitKeepsPolicyAndReleasesWriter(t *testing.T) {
+	testutils.WithTestDB(t)
+	testutils.WithConfigOverride(t, func() {})
+	require.NoError(t, applySettings(map[string]string{"require_mfa": "true"}))
+	// Force failure after the updated policy has been read inside the transaction.
+	_, err := db.GetDB().Exec(`CREATE TABLE deferred_check (
+        name TEXT REFERENCES settings(key) DEFERRABLE INITIALLY DEFERRED
+    );
+    CREATE TRIGGER reject_commit AFTER UPDATE ON settings
+    BEGIN INSERT INTO deferred_check VALUES ('missing'); END`)
+	require.NoError(t, err)
+	require.Error(t, applySettings(map[string]string{"require_mfa": "false"}))
+	require.True(t, config.Get().RequireMfa)
+	value, err := GetSetting("require_mfa")
+	require.NoError(t, err)
+	require.Equal(t, "true", value)
+	_, err = db.GetDB().Exec("DROP TRIGGER reject_commit")
+	require.NoError(t, err)
+	require.NoError(t, applySettings(map[string]string{"require_mfa": "false"}))
+	require.False(t, config.Get().RequireMfa)
 }
