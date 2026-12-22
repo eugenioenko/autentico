@@ -455,6 +455,9 @@ func HandleToken(w http.ResponseWriter, r *http.Request) {
 		} else if errors.Is(err, errRefreshGrantMissing) {
 			// RFC 6749 §§5.2, 6: an absent grant is invalid without evidence of replay.
 			utils.WriteErrorResponse(w, http.StatusBadRequest, "invalid_grant", "Invalid or expired refresh token")
+		} else if errors.Is(err, errGrantRevoked) {
+			// RFC 6749 §5.2: reject revoked grants without treating them as replay.
+			utils.WriteErrorResponse(w, http.StatusBadRequest, "invalid_grant", "Authorization code is no longer valid")
 		} else if errors.Is(err, errGrantExpired) {
 			// RFC 6749 §5.2: invalid_grant: the grant has expired
 			utils.WriteErrorResponse(w, http.StatusBadRequest, "invalid_grant", "Grant has expired")

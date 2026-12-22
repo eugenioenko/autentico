@@ -122,6 +122,11 @@ Default: `true`
 
 Enable Single Sign-On. When enabled, returning users with an active session are automatically re-authorized without entering credentials. When disabled, users must log in on every authorization request. Device sessions are still tracked regardless of this setting.
 
+### `logout_all_sessions`
+Default: `false`
+
+Enable **Sign out on all devices at logout** in **Settings → Sessions & Tokens** to end all of the user's sessions when they sign out through `/oauth2/logout`. The change takes effect immediately. See [global logout and confirmation](/protocol/rp-initiated-logout/#sign-out-on-all-devices).
+
 ### `sso_session_idle_timeout`
 Default: `4h`
 

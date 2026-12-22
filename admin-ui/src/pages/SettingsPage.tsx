@@ -60,6 +60,7 @@ const tip = makeTip({
   mfa_method: "Preferred second-factor authentication method.",
   require_email_verification: "Require users to verify their email address before they can log in. Admins are exempt. Requires SMTP to be configured.",
   email_verification_expiration: "How long a verification link remains valid (e.g. 24h, 48h).",
+  logout_all_sessions: "Signing out through the OIDC logout endpoint ends the user’s sessions on all devices and notifies apps configured for back-channel logout. Without a matching ID token, the user must confirm first.",
   sso_enabled: "Enable Single Sign-On. When enabled, returning users with an active session are automatically re-authorized without entering credentials.",
   sso_session_idle_timeout: "Duration of inactivity before SSO session expires (e.g. 30m, 24h). 0 for no idle expiration.",
   sso_session_max_age: "Absolute maximum lifetime for SSO sessions, regardless of activity (e.g. 720h for 30 days). 0 for no limit.",
@@ -703,6 +704,7 @@ export default function SettingsPage() {
               <Stack gap="md" className="settings-tab">
                 <Section title="SSO Sessions">
                   <CheckSetting name="sso_enabled" label="SSO Enabled" />
+                  <CheckSetting name="logout_all_sessions" label="Sign out on all devices at logout" />
                   <DurationSetting name="sso_session_idle_timeout" label="SSO Session Idle Timeout" />
                   <DurationSetting name="sso_session_max_age" label="SSO Session Max Age" />
                 </Section>

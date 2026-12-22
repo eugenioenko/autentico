@@ -2,7 +2,7 @@
 <div class="auth-card">
   {{template "logo" .}}
   <h1 class="auth-title">{{.ThemeTitle}}</h1>
-  <p class="auth-subtitle">You have been signed out.</p>
+  <p class="auth-subtitle">{{if .AllSessions}}You have been signed out on all devices.{{else}}You have been signed out.{{end}}</p>
   <a href="{{.LinkHref}}" class="auth-btn">{{.LinkLabel}}</a>
 </div>
 {{end}}

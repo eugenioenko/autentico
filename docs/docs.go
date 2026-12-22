@@ -4658,7 +4658,7 @@ const docTemplate = `{
         },
         "/oauth2/logout": {
             "get": {
-                "description": "OIDC RP-Initiated Logout per OpenID Connect RP-Initiated Logout 1.0 §2.\nClears the IdP session and optionally redirects to post_logout_redirect_uri.",
+                "description": "OIDC RP-Initiated Logout per OpenID Connect RP-Initiated Logout 1.0 §2.\nEnds the current browser session by default. Global logout can require confirmation.",
                 "produces": [
                     "text/html"
                 ],
@@ -4693,8 +4693,26 @@ const docTemplate = `{
                     }
                 ],
                 "responses": {
+                    "200": {
+                        "description": "Logout confirmation or signed-out page",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
                     "302": {
                         "description": "Redirect",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "403": {
+                        "description": "Session changed during logout",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "500": {
+                        "description": "Unable to end all sessions",
                         "schema": {
                             "type": "string"
                         }
@@ -4702,7 +4720,7 @@ const docTemplate = `{
                 }
             },
             "post": {
-                "description": "RP-Initiated Logout via POST (form-encoded) per OpenID Connect RP-Initiated Logout 1.0 §2.",
+                "description": "RP-Initiated Logout via POST per OpenID Connect RP-Initiated Logout 1.0 §2. Global logout can require confirmation.",
                 "consumes": [
                     "application/x-www-form-urlencoded"
                 ],
@@ -4741,13 +4759,25 @@ const docTemplate = `{
                 ],
                 "responses": {
                     "200": {
-                        "description": "Signed-out confirmation page",
+                        "description": "Logout confirmation or signed-out page",
                         "schema": {
                             "type": "string"
                         }
                     },
                     "302": {
                         "description": "Redirect to post_logout_redirect_uri",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "403": {
+                        "description": "Invalid or expired logout confirmation",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "500": {
+                        "description": "Unable to end all sessions",
                         "schema": {
                             "type": "string"
                         }

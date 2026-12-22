@@ -155,6 +155,28 @@ body {
   color: var(--color-fg);
 }
 
+.logout-confirm {
+  text-align: center;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+
+.logout-confirm .auth-btn {
+  margin-top: 0.25rem;
+}
+
+@media (max-width: 24rem) {
+  .logout-confirm {
+    padding: 1.5rem 1rem;
+    gap: 1rem;
+  }
+
+  .logout-confirm .auth-btn {
+    padding-inline: 0.5rem;
+    letter-spacing: 0.05em;
+  }
+}
+
 .auth-tagline {
   margin: 0;
   font-size: 0.95rem;

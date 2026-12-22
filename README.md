@@ -616,7 +616,7 @@ Authentication is handled automatically: on first visit, users are redirected th
 - Each row shows IP, user agent, last activity, creation time, and the number of apps currently signed in via SSO on that device
 - Current device is marked with a badge
 - Revoking a device cascade-kills every OAuth session born from it plus their access/refresh tokens — a single button truly logs the user out of every app on that device
-- `/oauth2/logout` follows the same single-device semantics per RP-Initiated Logout 1.0 §2. A dedicated "Sign out everywhere" action would be a separate operation (not currently exposed).
+- `/oauth2/logout` signs out the current browser by default. To end all of a user’s sessions, enable **Sign out on all devices at logout** in **Settings → Sessions & Tokens**. Without an ID token matching the current browser login, the user must confirm. Apps registered for back-channel logout receive best-effort notifications.
 
 **Trusted Devices**
 
@@ -670,7 +670,7 @@ The dev server proxies API requests to the Go server on port 9999.
 | `/oauth2/protocol/openid-connect/userinfo` | GET/POST | Keycloak-compatible userinfo path             |
 | `/oauth2/introspect`                       | POST     | Token introspection (RFC 7662)                |
 | `/oauth2/revoke`                           | POST     | Token revocation (RFC 7009)                   |
-| `/oauth2/logout`                           | POST     | Session logout                                |
+| `/oauth2/logout`                           | GET, POST | Sign out this browser or all devices          |
 
 ### Authentication Flows
 

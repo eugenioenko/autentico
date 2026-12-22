@@ -11,6 +11,7 @@ import (
 	"github.com/eugenioenko/autentico/pkg/config"
 	"github.com/eugenioenko/autentico/pkg/db"
 	"github.com/eugenioenko/autentico/pkg/devicecode"
+	"github.com/eugenioenko/autentico/pkg/idpsession"
 	"github.com/eugenioenko/autentico/pkg/session"
 	"github.com/eugenioenko/autentico/pkg/user"
 	"github.com/eugenioenko/autentico/pkg/utils"
@@ -83,6 +84,37 @@ func assertIssuancePending(t *testing.T, fixture issuanceFixture) {
 		var n int
 		require.NoError(t, db.GetDB().QueryRow("SELECT COUNT(*) FROM "+table).Scan(&n))
 		require.Equal(t, fixture.initial, n, table)
+	}
+}
+
+func TestGrantIssuance_ChecksBrowserSessionDuringRedemption(t *testing.T) {
+	for _, parent := range []string{"active", "revoked", "missing", "different user"} {
+		t.Run(parent, func(t *testing.T) {
+			fixture := setupIssuance(t, "authorization_code")
+			id := "original-browser"
+			if parent != "missing" {
+				owner := "atomic-user"
+				if parent == "different user" {
+					owner = "other-user"
+					testutils.InsertTestUser(t, owner)
+				}
+				require.NoError(t, idpsession.CreateIdpSession(idpsession.IdpSession{ID: id, UserID: owner}))
+			}
+			if parent == "revoked" {
+				require.NoError(t, idpsession.DeactivateWithCascade(id))
+			}
+			// Simulate /authorize recording the session link after logout committed.
+			_, err := db.GetDB().Exec("UPDATE auth_codes SET idp_session_id=? WHERE code=?", id, fixture.request.Code)
+			require.NoError(t, err)
+			fixture.session.IdpSessionID = &id
+			err = storeGrantTokens(fixture.request, fixture.token, fixture.session)
+			if parent == "active" {
+				require.NoError(t, err)
+				return
+			}
+			require.ErrorIs(t, err, errGrantRevoked)
+			assertIssuancePending(t, fixture)
+		})
 	}
 }
 

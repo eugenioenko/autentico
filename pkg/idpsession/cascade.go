@@ -1,11 +1,14 @@
 package idpsession
 
 import (
+	"database/sql"
 	"fmt"
 	"time"
 
 	"github.com/eugenioenko/autentico/pkg/backchannel"
+	"github.com/eugenioenko/autentico/pkg/config"
 	"github.com/eugenioenko/autentico/pkg/db"
+	"github.com/eugenioenko/autentico/pkg/user"
 )
 
 // DeactivateIdle finds all active IdP sessions whose last activity is older
@@ -121,4 +124,26 @@ func DeactivateWithCascade(idpSessionID string) error {
 	}
 	backchannel.Notify(targets)
 	return nil
+}
+
+// LogoutEverywhere rechecks the initiating cookie under the writer. Only
+// the browser session identifies the account, even when an RP sent a hint.
+// A zero confirmation deadline denotes a matching ID token.
+func LogoutEverywhere(current *IdpSession, confirmationDeadline time.Time) error {
+	return user.RevokeAllUserAccessIf(current.UserID, func(tx *sql.Tx) error {
+		// RP-Initiated Logout §2: require the same live End-User session.
+		live, err := readSession(tx, current.ID)
+		if err != nil {
+			return err
+		}
+		cfg := config.Get()
+		now := time.Now()
+		if !cfg.LogoutAllSessions || live.UserID != current.UserID || !IsFresh(live, cfg, now) ||
+			(!confirmationDeadline.IsZero() && !now.Before(confirmationDeadline)) {
+			return ErrSessionNotFound
+		}
+		// Back-Channel Logout §2.3: the shared revocation path collects
+		// all affected RPs in this transaction and notifies after commit.
+		return nil
+	})
 }

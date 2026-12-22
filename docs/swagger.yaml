@@ -4521,7 +4521,7 @@ paths:
     get:
       description: |-
         OIDC RP-Initiated Logout per OpenID Connect RP-Initiated Logout 1.0 §2.
-        Clears the IdP session and optionally redirects to post_logout_redirect_uri.
+        Ends the current browser session by default. Global logout can require confirmation.
       parameters:
       - description: Previously issued ID token
         in: query
@@ -4543,8 +4543,20 @@ paths:
       produces:
       - text/html
       responses:
+        "200":
+          description: Logout confirmation or signed-out page
+          schema:
+            type: string
         "302":
           description: Redirect
+          schema:
+            type: string
+        "403":
+          description: Session changed during logout
+          schema:
+            type: string
+        "500":
+          description: Unable to end all sessions
           schema:
             type: string
       summary: RP-Initiated Logout (GET)
@@ -4553,8 +4565,8 @@ paths:
     post:
       consumes:
       - application/x-www-form-urlencoded
-      description: RP-Initiated Logout via POST (form-encoded) per OpenID Connect
-        RP-Initiated Logout 1.0 §2.
+      description: RP-Initiated Logout via POST per OpenID Connect RP-Initiated Logout
+        1.0 §2. Global logout can require confirmation.
       parameters:
       - description: Previously issued ID token
         in: formData
@@ -4576,11 +4588,19 @@ paths:
       - text/html
       responses:
         "200":
-          description: Signed-out confirmation page
+          description: Logout confirmation or signed-out page
           schema:
             type: string
         "302":
           description: Redirect to post_logout_redirect_uri
+          schema:
+            type: string
+        "403":
+          description: Invalid or expired logout confirmation
+          schema:
+            type: string
+        "500":
+          description: Unable to end all sessions
           schema:
             type: string
       summary: RP-Initiated Logout (POST)

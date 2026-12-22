@@ -194,6 +194,7 @@ type Config struct {
 	MergeGroupClaims bool
 	// Link shown on the signed-out page when no client home URL is known.
 	// Empty values fall back to /account/ and "Go to your profile".
+	LogoutAllSessions  bool
 	LogoutSuccessURL   string
 	LogoutSuccessLabel string
 	// Profile field visibility: "hidden" | "optional" | "required"

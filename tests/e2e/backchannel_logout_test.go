@@ -139,3 +139,94 @@ func TestBackchannelLogout_AdminDeactivateUserNotifiesRP(t *testing.T) {
 	_, hasSid := claims["sid"]
 	assert.False(t, hasSid, "Back-Channel Logout 1.0 §2.4: no sid logs out every session of sub")
 }
+
+// RP-Initiated Logout §2 and Back-Channel Logout §§2.3–2.4: a matching
+// ID token ends both browser logins. Session-specific RPs get each sid,
+// while the other RP gets just one notification for the subject.
+func TestBackchannelLogout_AllDevices(t *testing.T) {
+	ts := startTestServer(t)
+	saved := *config.Get()
+	defer config.Publish(saved)
+	cfg := saved
+	cfg.LogoutAllSessions = true
+	config.Publish(cfg)
+	rec, rp := startLogoutReceiver(t)
+	_, err := db.GetDB().Exec(`UPDATE clients SET backchannel_logout_uri=?,
+        backchannel_logout_session_required=(client_id='test-client')
+        WHERE client_id IN ('test-client','autentico-admin')`, rp.URL)
+	require.NoError(t, err)
+	usr := createTestUser(t, "devices@example.com", "password123", "devices@example.com")
+	authorize := func(browser *TestServer, clientID, redirect string) url.Values {
+		t.Helper()
+		var code string
+		if clientID == "test-client" {
+			code = performAuthorizationCodeFlowWithScope(t, browser, clientID, redirect, usr.Username, "password123", "state", "openid offline_access", "")
+		} else {
+			// The second RP reuses the same browser's SSO session.
+			resp, err := browser.Client.Get(authorizeURL(browser, clientID, redirect, "sso") + "&scope=openid")
+			require.NoError(t, err)
+			_ = resp.Body.Close()
+			require.Equal(t, http.StatusFound, resp.StatusCode)
+			location, err := resp.Location()
+			require.NoError(t, err)
+			code = location.Query().Get("code")
+			require.NotEmpty(t, code)
+		}
+		return url.Values{
+			"grant_type": {"authorization_code"}, "code": {code}, "redirect_uri": {redirect},
+			"client_id": {clientID}, "code_verifier": {testCodeVerifier},
+		}
+	}
+	second := *ts
+	second.Client = newClientWithJar()
+	var ids []string
+	var hint string
+	for _, device := range []*TestServer{ts, &second} {
+		tokens := postTokenRequest(t, device, authorize(device, "test-client", "http://localhost:3000/callback"))
+		hint = tokens.IDToken
+		sid, _ := decodeJWTPayload(t, hint)["sid"].(string)
+		require.NotEmpty(t, sid)
+		ids = append(ids, sid)
+		postTokenRequest(t, device, authorize(device, "autentico-admin", "http://localhost:3000/admin/callback"))
+	}
+	require.NotEqual(t, ids[0], ids[1])
+	// Leave a code pending on the first browser while the second logs out.
+	pending := authorize(ts, "autentico-admin", "http://localhost:3000/admin/callback")
+	resp, err := second.Client.Get(ts.BaseURL + "/oauth2/logout?" + url.Values{"id_token_hint": {hint}}.Encode())
+	require.NoError(t, err)
+	defer func() { _ = resp.Body.Close() }()
+	body, err := io.ReadAll(resp.Body)
+	require.NoError(t, err)
+	require.Contains(t, string(body), "signed out on all devices")
+	status, result := postToken(t, ts, pending)
+	require.Equal(t, http.StatusBadRequest, status)
+	require.Equal(t, "invalid_grant", result["error"])
+	require.NotContains(t, result, "access_token")
+	for _, query := range []string{
+		"SELECT COUNT(*) FROM idp_sessions WHERE user_id=? AND deactivated_at IS NULL",
+		"SELECT COUNT(*) FROM sessions WHERE user_id=? AND deactivated_at IS NULL",
+		"SELECT COUNT(*) FROM tokens WHERE user_id=? AND revoked_at IS NULL",
+	} {
+		var active int
+		require.NoError(t, db.GetDB().QueryRow(query, usr.ID).Scan(&active))
+		require.Zero(t, active, query)
+	}
+	backchannel.Wait()
+	rec.mu.Lock()
+	defer rec.mu.Unlock()
+	require.Len(t, rec.tokens, 3)
+	var notified []string
+	for _, raw := range rec.tokens {
+		claims := decodeJWTPayload(t, raw)
+		require.Equal(t, usr.ID, claims["sub"])
+		if claims["aud"] == "autentico-admin" {
+			require.NotContains(t, claims, "sid")
+		} else {
+			require.Equal(t, "test-client", claims["aud"])
+			sid, _ := claims["sid"].(string)
+			require.NotEmpty(t, sid)
+			notified = append(notified, sid)
+		}
+	}
+	require.ElementsMatch(t, ids, notified)
+}

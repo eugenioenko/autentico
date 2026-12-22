@@ -30,7 +30,7 @@ Refresh requests require a registered client, using the shared authentication an
 
 ## Atomic token issuance
 
-`token.storeGrantTokens` claims authorization codes, approved device codes or refresh tokens through a conditional update and inserts the replacement token/session pair in one writer transaction. A failed insert or commit rolls back consumption; no refresh cookie or successful response precedes commit. Expiry is checked again inside the transaction. Code-replay revocation follows the existing browser IdP-session linkage through refresh rotation; codes without linkage conservatively revoke code/refresh grants for that user/client. Refresh replay keeps the existing account-wide revocation policy. A failed rotation claim must check for a revoked token row under the writer lock. If client deletion removed the row after validation, return `invalid_grant` and preserve other clients’ tokens. No schema migration is required.
+`token.storeGrantTokens` claims authorization codes, approved device codes or refresh tokens through a conditional update and inserts the replacement token/session pair in one writer transaction. A failed insert or commit rolls back consumption; no refresh cookie or successful response precedes commit. Expiry is checked again inside the transaction. A code linked to a browser session requires an existing, non-deactivated session for the same user under the writer lock. This prevents an outstanding code from restoring access after logout, even if the code was stored after revocation. Code-replay revocation follows the existing browser IdP-session linkage through refresh rotation; codes without linkage conservatively revoke code/refresh grants for that user/client. Refresh replay keeps the existing account-wide revocation policy. A failed rotation claim must check for a revoked token row under the writer lock. If client deletion removed the row after validation, return `invalid_grant` and preserve other clients’ tokens. No schema migration is required.
 
 ## Atomic password resets and MFA challenges
 
@@ -251,6 +251,14 @@ credential freshness checks. Unknown usernames perform dummy work using the
 selected algorithm; mixed hash formats/costs may have different latencies.
 See [credential hashing](credential-hashing.md) for the format, limits and rollout.
 
+
+## Global logout
+
+RP-Initiated Logout §§2, 4, 6 and Back-Channel Logout §§2.3–2.5 apply. `logout_all_sessions` defaults to false. The IdP browser cookie identifies the account. A hint alone never selects an account for revocation. To skip the prompt, require an Autentico ID token matching the issuer, subject, active client, audience and client-specific browser `sid`. An expired token can still identify the current login.
+
+The signed confirmation expires after five minutes. It binds the original client, callback and state to the HttpOnly browser cookie with a purpose-specific HMAC. Reject altered forms, expired confirmations and switched sessions. Invalid hints and client mismatches suppress redirection. Revalidate the registered callback at completion. Cancel navigates to the account page without submitting the form.
+
+Under the SQLite writer, recheck the setting, owner, browser session freshness and confirmation deadline before revoking access. Revocation consumes the initiating session, so a replay cannot end a later login. Notify clients and clear the cookie only after commit. Delivery remains best effort.
 
 ## Back-channel logout
 

@@ -2,6 +2,7 @@ package idpsession
 
 import (
 	"database/sql"
+	"errors"
 	"fmt"
 	"time"
 
@@ -31,15 +32,21 @@ var accountDeviceListConfig = api.ListConfig{
 	TableAlias:  "s",
 }
 
+var ErrSessionNotFound = errors.New("idp session not found")
+
 // IdpSessionByID reads an active browser session, including its completed MFA method.
 func IdpSessionByID(sessionID string) (*IdpSession, error) {
+	return readSession(db.GetDB(), sessionID)
+}
+
+func readSession(q interface{ QueryRow(string, ...any) *sql.Row }, sessionID string) (*IdpSession, error) {
 	var session IdpSession
 	query := `
 		SELECT id, user_id, user_agent, ip_address, last_activity_at, created_at, mfa_method
 		FROM idp_sessions
 		WHERE id = ? AND deactivated_at IS NULL
 	`
-	row := db.GetDB().QueryRow(query, sessionID)
+	row := q.QueryRow(query, sessionID)
 	err := row.Scan(
 		&session.ID,
 		&session.UserID,
@@ -51,7 +58,7 @@ func IdpSessionByID(sessionID string) (*IdpSession, error) {
 	)
 	if err != nil {
 		if err == sql.ErrNoRows {
-			return nil, fmt.Errorf("idp session not found")
+			return nil, ErrSessionNotFound
 		}
 		return nil, fmt.Errorf("failed to get idp session: %w", err)
 	}

@@ -61,6 +61,7 @@ var defaults = map[string]string{
 	"signup_show_optional_fields":    "false",
 	"federation_copy_name_claims":    "false",
 	"merge_group_claims":             "false",
+	"logout_all_sessions":            "false",
 	"logout_success_url":             "",
 	"logout_success_label":           "",
 	"profile_field_email":            "optional",
@@ -196,6 +197,9 @@ func publishSettings(all map[string]string) {
 	}
 	if v, ok := all["merge_group_claims"]; ok {
 		cfg.MergeGroupClaims = parseBool(v, false)
+	}
+	if v, ok := all["logout_all_sessions"]; ok {
+		cfg.LogoutAllSessions = parseBool(v, false)
 	}
 	if v, ok := all["logout_success_url"]; ok {
 		cfg.LogoutSuccessURL = v

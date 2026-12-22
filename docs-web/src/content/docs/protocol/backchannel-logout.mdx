@@ -66,7 +66,8 @@ ID tokens carry a `sid` claim. Store it with your session; the Logout Token carr
 
 | Event | Logout Token |
 |---|---|
-| RP-initiated logout (`/oauth2/logout`) | `sub` + `sid` for each client signed in through that browser session |
+| RP-initiated logout (default) | `sub` + `sid` for each client signed in through that browser session |
+| [Global logout](/protocol/rp-initiated-logout/#sign-out-on-all-devices) | One `sub`-only token per client, or one `sub` + `sid` token per session when the client requires it |
 | A user or admin revokes a device session; idle or max-age expiry | `sub` + `sid` |
 | Admin deactivates or deletes a user, or revokes all of their sessions; password reset; TOTP removal | `sub` only, one per client |
 | User signs out other sessions or changes their password | `sub` + `sid` for the other browser sessions only |
