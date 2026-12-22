@@ -24,7 +24,9 @@ supports a limited LDAPv3 profile. It makes no general LDAP conformance claim.
 ## 2. Authorization
 
 RFC 4513 §§4–5.1 apply. Every connection starts anonymous and every bind
-clears prior search rights. Only the dedicated service DN can search. Anonymous
+clears prior search rights. Process queued requests in arrival order so a
+search cannot overtake a rebind. Abandon bypasses the queue (RFC 4511
+§§4.2.1, 4.11). Only the dedicated service DN can search. Anonymous
 binds grant no rights. The service hash is a single-quoted bcrypt hash in
 .env. A successful user bind verifies credentials only. It cannot create an
 OAuth grant, browser session or directory search permission. Writes, password
@@ -32,7 +34,9 @@ changes, SASL, Samba attributes and SMB credentials are outside this profile.
 
 Accept the exact username (including an equals sign) or its escaped uid DN.
 A recognized service or user DN takes precedence over a literal username.
-Each bind reads a single snapshot of the current login policy. The allowlist selects
+Settings saves and imports publish a complete policy only after all changes
+commit together. Each user bind uses one snapshot for lockout, authentication
+mode, MFA and email verification. The allowlist selects
 groups by exact name. Renaming a group removes access under its old name.
 Recreating the old name opts that new group in. Review the allowlist when
 reusing group names. Verify active status, unchanged password, current username,

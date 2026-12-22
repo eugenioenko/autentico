@@ -24,7 +24,7 @@ func verifyPasswordWithLockout(usr *User, password string) error {
 
 // A login policy runs under the same writer as the active account and
 // password recheck, before changing the shared failed-attempt budget.
-func verifyPasswordForPolicy(usr *User, password string, policy func(*sql.Tx, string) error) error {
+func verifyPasswordForPolicy(usr *User, password string, policy func(*sql.Tx, string, *config.Config) error) error {
 	cfg := config.Get()
 	// OWASP Authentication §Account Lockout: verify the credential hash outside the writer,
 	// then check current credentials/lockout and account every failed attempt atomically.
@@ -55,7 +55,7 @@ func verifyPasswordForPolicy(usr *User, password string, policy func(*sql.Tx, st
 		// RFC 4513 §5.1.3: a restricted login channel must not consume or
 		// reset the lockout budget for accounts it cannot authenticate.
 		if policy != nil {
-			if err := policy(tx, usr.ID); err != nil {
+			if err := policy(tx, usr.ID, cfg); err != nil {
 				return err
 			}
 		}
@@ -104,8 +104,9 @@ func AuthenticateUser(username, password string) (*User, error) {
 }
 
 // AuthenticateUserWithPolicy adds a channel-specific eligibility check to a
-// password login. The policy must use the supplied transaction for all reads.
-func AuthenticateUserWithPolicy(username, password string, policy func(*sql.Tx, string) error) (*User, error) {
+// password login. Use the supplied transaction for account reads and the
+// same read-only policy snapshot as the lockout checks (Directory §2).
+func AuthenticateUserWithPolicy(username, password string, policy func(*sql.Tx, string, *config.Config) error) (*User, error) {
 	var user User
 	var lockedUntil *time.Time
 	var email, passwordHash sql.NullString

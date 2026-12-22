@@ -5,7 +5,6 @@ import (
 	"errors"
 	"net"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/eugenioenko/autentico/pkg/audit"
@@ -20,7 +19,7 @@ import (
 // RFC 4511 §4.2.1: serialize operations across any change of identity.
 type session struct {
 	*directory
-	mu        sync.Mutex
+	tail      <-chan struct{}
 	pending   chan struct{}
 	canSearch bool
 }
@@ -49,18 +48,27 @@ func (s *session) ServeLDAP(_ wire.ResponseWriter, m *wire.Message) {
 		}
 		return
 	}
-	conn.registered <- struct{}{}
 	// RFC 4511 §§4.2.1, 5.3: bound the work queued behind a slow bind or
 	// search. Close an overloaded connection instead of dropping a rebind.
 	select {
 	case s.pending <- struct{}{}:
 		defer func() { <-s.pending }()
 	default:
-		_ = m.Client.GetConn().Close()
+		_ = conn.Close()
+		conn.registered <- struct{}{}
 		return
 	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	// RFC 4511 §4.2.1: reserve our place before the reader dispatches the
+	// next frame. The registration channel orders access to tail. Abandon
+	// bypasses this queue, including while a preceding search is running.
+	previous := s.tail
+	done := make(chan struct{})
+	s.tail = done
+	conn.registered <- struct{}{}
+	if previous != nil {
+		<-previous
+	}
+	defer close(done)
 	w := &replyWriter{conn: conn, id: m.MessageID().Int(), deadline: time.Now().Add(15 * time.Second)}
 	ip, _, _ := net.SplitHostPort(conn.RemoteAddr().String())
 	switch req := m.ProtocolOp().(type) {
@@ -138,8 +146,7 @@ func (s *session) bind(req msg.BindRequest, ip string) int {
 	}
 	// Directory §2: verify the live membership, login policy and current name
 	// under the credential writer. Never issue browser sessions or tokens.
-	usr, err := user.AuthenticateUserWithPolicy(username, password, func(tx *sql.Tx, id string) error {
-		cfg := config.Get()
+	usr, err := user.AuthenticateUserWithPolicy(username, password, func(tx *sql.Tx, id string, cfg *config.Config) error {
 		if cfg.RequireMfa || (cfg.AuthMode != "password" && cfg.AuthMode != "password_and_passkey") {
 			return errors.New("password-only bind disabled")
 		}

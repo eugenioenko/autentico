@@ -76,53 +76,83 @@ func (s observedSession) ServeLDAP(w wire.ResponseWriter, m *wire.Message) {
 	}
 }
 
+// Base-object root DSE search, message ID 1, filter (objectClass=*).
+const rootSearch = "\x30\x25\x02\x01\x01\x63\x20\x04\x00\x0a\x01\x00\x0a\x01\x00\x02\x01\x00\x02\x01\x01\x01\x01\x00\x87\x0bobjectClass\x30\x00"
+
+// Hold operations behind a gate until the trailing Abandon is processed.
+// This lets the test queue an entire pipeline without relying on sleeps.
+func pipeline(t *testing.T, frames []byte, target int, critical bool) (net.Conn, <-chan struct{}) {
+	t.Helper()
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	require.NoError(t, err)
+	gate := make(chan struct{})
+	handler := observedSession{
+		session: &session{
+			directory: &directory{base: &dn.DN{}, limiter: ratelimit.NewStore(0, 0, 0, 0)},
+			tail:      gate,
+			pending:   make(chan struct{}, 8),
+			canSearch: true,
+		},
+		abandoned: make(chan struct{}),
+		finished:  make(chan struct{}),
+	}
+	srv := wire.NewServer()
+	srv.Handle(handler)
+	stopped := make(chan struct{})
+	go func() { defer close(stopped); _ = srv.Serve(orderedListener{l}) }()
+	t.Cleanup(func() { _ = l.Close(); <-stopped; srv.Stop() })
+	c, err := net.Dial("tcp", l.Addr().String())
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = c.Close() })
+	require.NoError(t, c.SetDeadline(time.Now().Add(3*time.Second)))
+
+	defer close(gate)
+	abandon := msg.NewLDAPMessageWithProtocolOp(msg.AbandonRequest(target))
+	abandon.SetMessageID(4)
+	if critical {
+		abandon.SetControls(&msg.Controls{msg.NewControl("1.2.3.4", true, nil)})
+	}
+	packet, err := abandon.Write()
+	require.NoError(t, err)
+	_, err = c.Write(append(frames, packet.Bytes()...))
+	require.NoError(t, err)
+	select {
+	case <-handler.abandoned:
+		return c, handler.finished
+	case <-time.After(2 * time.Second):
+		t.Fatal("Abandon stalled behind the search")
+		return nil, nil
+	}
+}
+
+func TestPipelinedRebindBeforeSearch(t *testing.T) {
+	// Start with service rights. An anonymous rebind (ID 1) must revoke
+	// them before the search (ID 2). Abandon targets an unrelated ID.
+	const anonymous = "\x30\x0c\x02\x01\x01\x60\x07\x02\x01\x03\x04\x00\x80\x00"
+	search := []byte(rootSearch)
+	search[4] = 2
+	c, _ := pipeline(t, append([]byte(anonymous), search...), 3, false)
+	for _, want := range []struct{ id, code int64 }{{1, wire.LDAPResultSuccess}, {2, wire.LDAPResultInsufficientAccessRights}} {
+		response, err := ber.ReadPacket(c)
+		require.NoError(t, err)
+		require.Equal(t, want.id, response.Children[0].Value)
+		require.Equal(t, want.code, response.Children[1].Children[0].Value)
+	}
+}
+
 func TestPipelinedAbandon(t *testing.T) {
 	for _, critical := range []bool{false, true} {
-		// Hold the search behind another operation. A pipelined Abandon must
-		// run immediately and only the noncritical request may cancel it.
-		l, err := net.Listen("tcp", "127.0.0.1:0")
-		require.NoError(t, err)
-		handler := observedSession{
-			session:   &session{directory: &directory{base: &dn.DN{}}, pending: make(chan struct{}, 8), canSearch: true},
-			abandoned: make(chan struct{}), finished: make(chan struct{}),
-		}
-		srv := wire.NewServer()
-		srv.Handle(handler)
-		stopped := make(chan struct{})
-		go func() { defer close(stopped); _ = srv.Serve(orderedListener{l}) }()
-		t.Cleanup(func() { _ = l.Close(); <-stopped; srv.Stop() })
-		c, err := net.Dial("tcp", l.Addr().String())
-		require.NoError(t, err)
-		t.Cleanup(func() { _ = c.Close() })
-		require.NoError(t, c.SetDeadline(time.Now().Add(3*time.Second)))
-		// Base-object root DSE search, message ID 1, filter (objectClass=*).
-		search := []byte("\x30\x25\x02\x01\x01\x63\x20\x04\x00\x0a\x01\x00\x0a\x01\x00\x02\x01\x00\x02\x01\x01\x01\x01\x00\x87\x0bobjectClass\x30\x00")
-		abandon := msg.NewLDAPMessageWithProtocolOp(msg.AbandonRequest(1))
-		abandon.SetMessageID(2)
-		if critical {
-			abandon.SetControls(&msg.Controls{msg.NewControl("1.2.3.4", true, nil)})
-		}
-		packet, err := abandon.Write()
-		require.NoError(t, err)
-		handler.mu.Lock()
-		_, err = c.Write(append(search, packet.Bytes()...))
-		select {
-		case <-handler.abandoned:
-			handler.mu.Unlock()
-		case <-time.After(2 * time.Second):
-			handler.mu.Unlock()
-			t.Fatal("Abandon stalled behind the search")
-		}
-		require.NoError(t, err)
+		search := []byte(rootSearch)
+		c, finished := pipeline(t, search, 1, critical)
 		// A subsequent search proves there is no response for the Abandon
 		// itself or for a successfully abandoned message ID.
 		select {
-		case <-handler.finished:
+		case <-finished:
 		case <-time.After(2 * time.Second):
 			t.Fatal("search did not finish")
 		}
 		search[4] = 3
-		_, err = c.Write(search)
+		_, err := c.Write(search)
 		require.NoError(t, err)
 		response, err := ber.ReadPacket(c)
 		require.NoError(t, err)

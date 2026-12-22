@@ -25,8 +25,8 @@ func (l orderedListener) Accept() (net.Conn, error) {
 }
 
 // ldapserver registers message IDs inside its worker goroutines. Deliver
-// one frame at a time until that worker enters ServeLDAP. RFC 4511 §4.11
-// then allows Abandon to find a search even while it waits for the mutex.
+// one frame at a time until the worker reserves its place in the queue.
+// This lets Abandon find a queued search (RFC 4511 §4.11).
 type connection struct {
 	net.Conn
 	frame      bytes.Reader
@@ -91,7 +91,7 @@ func readElement(r io.Reader, limit int) (frame, value []byte, err error) {
 }
 
 // ldapserver's queued writer returns before the TLS flush. Write each reply
-// synchronously under the session lock so the same absolute deadline covers
+// synchronously in session order so the same absolute deadline covers
 // every entry and SearchResultDone (RFC 4511 §§4.5.1.5, 4.5.2).
 type replyWriter struct {
 	conn     net.Conn

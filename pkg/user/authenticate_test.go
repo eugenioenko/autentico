@@ -1,6 +1,7 @@
 package user
 
 import (
+	"database/sql"
 	"testing"
 	"time"
 
@@ -155,7 +156,7 @@ func TestAuthenticateUser_LockoutDisabled(t *testing.T) {
 
 func TestAuthenticateUser_LockoutDirect(t *testing.T) {
 	testutils.WithTestDB(t)
-	
+
 	userID := "u1"
 	username := "lockeduser"
 	_, _ = db.GetDB().Exec(`
@@ -287,4 +288,41 @@ func TestVerifyPasswordWithLockout_LockoutDisabled(t *testing.T) {
 	usr, _ := UserByID("u1")
 	err := verifyPasswordWithLockout(usr, "secret")
 	assert.NoError(t, err)
+}
+
+func TestPasswordPolicySnapshotDuringReload(t *testing.T) {
+	testutils.WithTestDB(t)
+	testutils.WithConfigOverride(t, func() {
+		config.Values.AuthAccountLockoutMaxAttempts = 0
+		config.Values.RequireMfa = true
+	})
+	usr := createTestUserWithPassword(t, "snapshot", "secret")
+	// Pause between the initial lockout check and the eligibility callback.
+	writer := db.GetWriteDB()
+	conn, err := writer.Conn(t.Context())
+	require.NoError(t, err)
+	before := writer.Stats().WaitCount
+	observed := make(chan *config.Config, 1)
+	result := make(chan error, 1)
+	go func() {
+		result <- verifyPasswordForPolicy(usr, "secret", func(_ *sql.Tx, _ string, cfg *config.Config) error {
+			observed <- cfg
+			return nil
+		})
+	}()
+	assert.Eventually(t, func() bool { return writer.Stats().WaitCount > before }, 3*time.Second, time.Millisecond)
+	next := *config.Get()
+	next.AuthAccountLockoutMaxAttempts = 2
+	next.RequireMfa = false
+	config.Publish(next)
+	require.NoError(t, conn.Close())
+	require.NoError(t, <-result)
+	select {
+	case cfg := <-observed:
+		require.Zero(t, cfg.AuthAccountLockoutMaxAttempts)
+		require.True(t, cfg.RequireMfa)
+	default:
+		t.Fatal("missing eligibility callback")
+	}
+	require.False(t, config.Get().RequireMfa)
 }
