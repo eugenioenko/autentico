@@ -156,7 +156,7 @@ func TestBackchannelLogout_AllDevices(t *testing.T) {
         WHERE client_id IN ('test-client','autentico-admin')`, rp.URL)
 	require.NoError(t, err)
 	usr := createTestUser(t, "devices@example.com", "password123", "devices@example.com")
-	login := func(browser *TestServer, clientID, redirect string) token.TokenResponse {
+	authorize := func(browser *TestServer, clientID, redirect string) url.Values {
 		t.Helper()
 		var code string
 		if clientID == "test-client" {
@@ -172,30 +172,36 @@ func TestBackchannelLogout_AllDevices(t *testing.T) {
 			code = location.Query().Get("code")
 			require.NotEmpty(t, code)
 		}
-		return postTokenRequest(t, browser, url.Values{
+		return url.Values{
 			"grant_type": {"authorization_code"}, "code": {code}, "redirect_uri": {redirect},
 			"client_id": {clientID}, "code_verifier": {testCodeVerifier},
-		})
+		}
 	}
 	second := *ts
 	second.Client = newClientWithJar()
 	var ids []string
 	var hint string
 	for _, device := range []*TestServer{ts, &second} {
-		tokens := login(device, "test-client", "http://localhost:3000/callback")
+		tokens := postTokenRequest(t, device, authorize(device, "test-client", "http://localhost:3000/callback"))
 		hint = tokens.IDToken
 		sid, _ := decodeJWTPayload(t, hint)["sid"].(string)
 		require.NotEmpty(t, sid)
 		ids = append(ids, sid)
-		login(device, "autentico-admin", "http://localhost:3000/admin/callback")
+		postTokenRequest(t, device, authorize(device, "autentico-admin", "http://localhost:3000/admin/callback"))
 	}
 	require.NotEqual(t, ids[0], ids[1])
+	// Leave a code pending on the first browser while the second logs out.
+	pending := authorize(ts, "autentico-admin", "http://localhost:3000/admin/callback")
 	resp, err := second.Client.Get(ts.BaseURL + "/oauth2/logout?" + url.Values{"id_token_hint": {hint}}.Encode())
 	require.NoError(t, err)
 	defer func() { _ = resp.Body.Close() }()
 	body, err := io.ReadAll(resp.Body)
 	require.NoError(t, err)
 	require.Contains(t, string(body), "signed out on all devices")
+	status, result := postToken(t, ts, pending)
+	require.Equal(t, http.StatusBadRequest, status)
+	require.Equal(t, "invalid_grant", result["error"])
+	require.NotContains(t, result, "access_token")
 	for _, query := range []string{
 		"SELECT COUNT(*) FROM idp_sessions WHERE user_id=? AND deactivated_at IS NULL",
 		"SELECT COUNT(*) FROM sessions WHERE user_id=? AND deactivated_at IS NULL",

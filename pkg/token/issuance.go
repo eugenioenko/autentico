@@ -18,6 +18,7 @@ var (
 	errRefreshGrantMissing = errors.New("refresh grant no longer exists")
 	errGrantConsumed       = errors.New("grant has already been consumed")
 	errGrantExpired        = errors.New("grant has expired")
+	errGrantRevoked        = errors.New("authorization grant was revoked")
 )
 
 // storeGrantTokens makes credential consumption and token/session issuance atomic.
@@ -68,7 +69,15 @@ func claimGrant(tx *sql.Tx, request TokenRequest) error {
 			}
 			return err
 		}
-		expiryQuery, credential = "SELECT expires_at FROM auth_codes WHERE code = ?", request.Code
+		// RFC 6749 §5.2: invalid_grant includes grants that are "invalid,
+		// expired, revoked". Check the parent under the same writer as logout,
+		// even if /authorize stored the code after that session ended.
+		expiryQuery = `SELECT c.expires_at FROM auth_codes c
+			WHERE c.code = ? AND (c.idp_session_id IS NULL OR EXISTS (
+				SELECT 1 FROM idp_sessions s WHERE s.id = c.idp_session_id
+				AND s.user_id = c.user_id AND s.deactivated_at IS NULL
+			))`
+		credential = request.Code
 	case "refresh_token":
 		// RFC 6819 §5.2.2.3 / OAuth 2.1 §6.1: rotate refresh token — revoke old, issue new.
 		credential = utils.HashToken(request.RefreshToken)
@@ -111,6 +120,10 @@ func claimGrant(tx *sql.Tx, request TokenRequest) error {
 	if expiryQuery != "" {
 		var expiresAt time.Time
 		if err := tx.QueryRow(expiryQuery, credential).Scan(&expiresAt); err != nil {
+			// RFC 6749 §5.2: an ended browser session invalidates its pending codes.
+			if request.GrantType == "authorization_code" && errors.Is(err, sql.ErrNoRows) {
+				return errGrantRevoked
+			}
 			return err
 		}
 		// RFC 6749 §4.1.2 / §6 and RFC 8628 §3.5: recheck expiry while holding

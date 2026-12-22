@@ -504,7 +504,7 @@ Note: `revocation_endpoint`, `introspection_endpoint`, and `code_challenge_metho
 | RECOMMENDED | §2 | `id_token_hint` parameter | ✅ Supported but not required |
 | RECOMMENDED | §3 | `id_token_hint` when `post_logout_redirect_uri` is included | ✅ Verified — redirect works with `client_id` alone as "other means" per §3 |
 | SHOULD | §2 | Accept expired ID tokens when the session is current or recent | ✅ Matching expired ID tokens are accepted. |
-| MUST | §2 | Ask the End-User when the hint is absent or does not belong to this login | ✅ Enforced for global logout. The default single-browser mode retains its existing immediate logout behavior. |
+| MUST | §2 | Ask the End-User when the hint is absent or does not belong to this login | ⚠️ Partial. Enforced for global logout. The default single-browser mode retains its existing immediate logout behavior. |
 | SHOULD | §2 | Ask the End-User whether to log out even with a matching hint | Matching ID tokens permit immediate sign-out. |
 | SHOULD | §2 | Treat a sid mismatch as suspect | ✅ Global logout requires confirmation and suppresses the callback on mismatch. |
 | OPTIONAL | §2 | `client_id` parameter | ✅ Supported |
