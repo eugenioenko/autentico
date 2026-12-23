@@ -5,4 +5,4 @@ export const ROLE_OPTIONS = [
 ];
 
 export const DIRECTORY_HELP =
-  "Directory can read all active users’ profiles, email addresses, groups and memberships through the API. It cannot access the Admin UI.";
+  "Directory can read groups, memberships and all active users’ profiles through the API, including email addresses, phone numbers, birthdates and postal addresses. It cannot access the Admin UI.";

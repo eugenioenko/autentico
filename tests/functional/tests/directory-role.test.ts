@@ -140,4 +140,6 @@ it('rejects a directory token on the first request after logout or revocation', 
   const denied = await getResponse(api + '/groups', fresh.access_token);
   expect(denied.status).toBe(401);
   expect(denied.headers.get('www-authenticate')).toContain('invalid_token');
+  // Role rejection precedes revocation for routes the caller could never use.
+  expect((await postJSON(api + '/users', {}, fresh.access_token)).status).toBe(403);
 });
