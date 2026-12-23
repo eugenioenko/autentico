@@ -86,3 +86,32 @@ test('demotion blocks Groups on navigation and reload without revoking directory
   expect((await request.get('/admin/api/groups', reader)).status()).toBe(200);
   expect((await request.get('/admin/api/settings', reader)).status()).toBe(403);
 });
+
+test('failed admin checks block the page and allow retry at the original URL', async ({ page }) => {
+  let unavailable = true;
+  await page.route('**/account/api/profile', route =>
+    unavailable ? route.fulfill({ status: 503 }) : route.continue()
+  );
+
+  await page.goto('/admin/groups');
+  await page.fill('#username', ADMIN_USERNAME);
+  await page.fill('#password', ADMIN_PASSWORD);
+  await page.click('button[type=submit]');
+
+  const create = page.getByRole('button', { name: 'Create Group' });
+  const retry = page.getByRole('button', { name: 'Try again' });
+  async function recover() {
+    await expect(retry).toBeVisible();
+    await expect(page).toHaveURL(/\/admin\/groups$/);
+    await expect(create).toHaveCount(0);
+    unavailable = false;
+    await retry.click();
+    await expect(create).toBeVisible();
+  }
+  await recover();
+
+  // A failed background check must also hide the previously authorized view.
+  unavailable = true;
+  await page.evaluate(() => window.dispatchEvent(new Event('visibilitychange')));
+  await recover();
+});

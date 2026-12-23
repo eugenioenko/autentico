@@ -80,7 +80,13 @@ Below is a complete listing of all endpoints organized by category. The OAuth2 p
 
 ## Admin API
 
-Use a live user access token with `autentico-admin` in its audience. The server checks the current user role on every request. All operations require `admin` except the directory reads below. Missing, malformed or expired tokens return 401. The server checks audience and role before session and revocation status. An insufficient audience or role returns 403, even for a revoked token. If those checks pass, an inactive session or revoked token returns 401.
+Use a live user access token with `autentico-admin` in its audience. The server checks the current user role on every request. All operations require `admin` except the directory reads below.
+
+The server applies these checks in order.
+
+1. Missing, malformed or expired tokens return 401. If the global `access_token_audience` list is set, the token must match at least one entry or the server returns 401.
+2. A missing `autentico-admin` audience or insufficient role returns 403, even if the token has been revoked.
+3. An inactive session or revoked token returns 401.
 
 ### Directory reads
 

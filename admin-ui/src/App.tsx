@@ -1,12 +1,13 @@
 import { lazy, Suspense, useMemo } from "react";
 import { BrowserRouter, Routes, Route, Navigate, useNavigate, useLocation, Outlet } from "react-router-dom";
 import { QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-query";
-import { Spinner, Toaster } from "@yarcl/react";
+import { Alert, Button, Spinner, Stack, Toaster } from "@yarcl/react";
 import { AuthProvider, RequireAuth } from "oidc-js-react";
 import type { OidcConfig } from "oidc-js-react";
 import apiClient from "./api/client";
 import AuthBridge from "./components/AuthBridge";
 import AdminLayout from "./layouts/AdminLayout";
+import "./pages/AuthScreen.css";
 
 function AdminAccess() {
   // Security invariants §Admin API access. A token can outlive the admin role.
@@ -15,14 +16,28 @@ function AdminAccess() {
     queryKey: ["admin-access"],
     queryFn: async ({ signal }) => {
       const { data } = await apiClient.get<{ data: { role: string } }>("/account/api/profile", { signal });
+      if (!data.data?.role) throw new Error("Missing account role");
       return data.data.role === "admin";
     },
     refetchOnMount: "always",
     gcTime: 0,
   });
 
-  if (!access.isFetchedAfterMount) return <Spinner label="Checking admin access" />;
-  if (access.isError || !access.data) return <Navigate to="/access-denied" replace />;
+  if (!access.isFetchedAfterMount || access.isPending) return <Spinner label="Checking admin access" />;
+  // A failed refetch can retain a previous admin result. Keep the page hidden until a check succeeds.
+  if (access.isError) {
+    return (
+      <div className="auth-screen">
+        <Stack gap="lg" align="center" className="auth-screen-content">
+          <Alert color="danger" title="Couldn’t verify administrator access">
+            Check your connection and try again.
+          </Alert>
+          <Button loading={access.isFetching} onClick={() => void access.refetch()}>Try again</Button>
+        </Stack>
+      </div>
+    );
+  }
+  if (!access.data) return <Navigate to="/access-denied" replace />;
   return <Outlet />;
 }
 

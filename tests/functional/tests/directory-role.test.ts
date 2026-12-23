@@ -136,6 +136,7 @@ it('rejects a directory token on the first request after logout or revocation', 
   expect(logout.ok).toBe(true);
   expect((await getResponse(api + '/users', login.access_token)).status).toBe(401);
   const fresh = await obtainTokenViaAuthCode('reader', password);
+  expect((await getResponse(api + '/groups', fresh.access_token)).status).toBe(200);
   expect((await postForm(OAUTH_URL + '/revoke', { token: fresh.access_token }, admin)).status).toBe(200);
   const denied = await getResponse(api + '/groups', fresh.access_token);
   expect(denied.status).toBe(401);
