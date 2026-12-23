@@ -444,6 +444,7 @@ These live in the `settings` database table and are loaded into memory at startu
 | `smtp_username`                  | SMTP authentication username                           | _(empty)_        |
 | `smtp_password`                  | SMTP authentication password                           | _(empty)_        |
 | `smtp_from`                      | From address for outbound email                        | _(empty)_        |
+| `account_allow_https_images`     | Allow images from any HTTPS host across the Account UI. For stricter privacy, [serve logos through nginx or Caddy](https://getautentico.dev/deployment/reverse-proxy/#application-logos). | `false` |
 | `theme_title`                    | Page title shown on login/MFA pages                    | `Autentico`      |
 | `theme_logo_url`                 | URL to a logo image displayed on login page            | _(empty)_        |
 | `theme_css_inline`               | Inline CSS injected into login page `<style>`          | _(empty)_        |

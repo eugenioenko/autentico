@@ -272,3 +272,9 @@ Recipients are collected inside that transaction before sessions are deactivated
 rights, live allowlist and password policy checks, and numeric ID retention.
 The private key stays in bootstrap configuration. A password bind never grants
 a token or browser session. A failed rebind must discard service privileges.
+
+## Account UI images
+
+CSP Level 3 §§6.1.6 and 8.6 and RFC 7591 §5 guide the image policy. Registering a client logo never expands CSP. Only an administrator can opt into `account_allow_https_images`. Missing or malformed values keep the default policy. When enabled, the Account UI can load images from any HTTPS host across the entire document, including its callback and security pages. This exposes visitors’ IP addresses to image hosts and weakens protection against data leaks through image requests.
+
+Keep this exception on the HTML document alone. Login, consent, admin, API and static responses retain the existing policy, including any theme logo origin. Preserve the script nonce and all other directives. The browser requests application logos with `no-referrer`. Autentico never fetches them.

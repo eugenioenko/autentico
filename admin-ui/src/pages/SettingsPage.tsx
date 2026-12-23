@@ -8,6 +8,7 @@ import {
   IconButton,
   Inline,
   Input,
+  Link,
   NumberInput,
   Select,
   Spinner,
@@ -73,6 +74,7 @@ const tip = makeTip({
   account_lockout_max_attempts: "Maximum number of failed login attempts before account lockout. 0 to disable.",
   account_lockout_duration: "Duration of account lockout (e.g. 15m).",
   audit_log_retention: "How long audit events are kept. 0 = disabled, -1 = keep forever, or a duration (e.g. 720h for 30 days).",
+  account_allow_https_images: "Allow the entire Account UI to load images from any HTTPS host. Reload open Account pages after changing this setting.",
   pkce_enforce_s256: "Enforce PKCE with S256 code challenge method for all clients.",
   access_token_expiration: "Access token validity period (e.g. 15m).",
   refresh_token_expiration: "Refresh token validity period (e.g. 720h).",
@@ -418,6 +420,7 @@ export default function SettingsPage() {
         "profile_field_email",
       ],
     });
+  const allowHTTPSImages = useWatch({ control, name: "account_allow_https_images" });
   const emailMfaWithoutSmtp = (mfaMethod === "email" || mfaMethod === "both") && !smtpHost;
   const emailVerifyWithoutSmtp = isOn(requireEmailVerification) && !smtpHost;
   const magicLinkWithoutSmtp = isOn(magicLinkEnabled) && !smtpHost;
@@ -757,6 +760,22 @@ export default function SettingsPage() {
                       </Text>
                       , which provides no security benefit — the verifier equals the challenge and is visible in the authorization
                       request. Only disable for backward compatibility with legacy clients that cannot support S256 (RFC 7636).
+                    </Alert>
+                  )}
+                </Section>
+
+                <Divider />
+
+                <Section title="Account Dashboard">
+                  <CheckSetting name="account_allow_https_images" label="Allow External HTTPS Images" />
+                  {isOn(allowHTTPSImages) && (
+                    <Alert color="warning" title="Any HTTPS host can serve images across the Account UI">
+                      Image hosts can see users’ IP addresses and track visits. This also weakens protection against data leaks
+                      through image requests. To keep the default policy, turn this off and serve logos on the Autentico origin
+                      through your reverse proxy.{" "}
+                      <Link href="https://getautentico.dev/deployment/reverse-proxy/#application-logos" external>
+                        See nginx and Caddy examples
+                      </Link>
                     </Alert>
                   )}
                 </Section>

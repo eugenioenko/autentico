@@ -197,6 +197,8 @@ These fields control whether and how the client appears in the **Applications** 
 | `logo_uri` | `""` | Image shown next to the application name. RFC 7591 client metadata. |
 | `description` | `""` | Short text shown under the name. Max 1000 characters, no `<` or `>`. |
 
+A saved **Logo URL** can still be blocked by the Account UI’s image policy. Use a full URL on the Autentico origin, such as `https://auth.example.com/logos/wiki.png`. See [nginx and Caddy examples](/deployment/reverse-proxy/#application-logos) or review the [opt-in for external HTTPS images](/configuration/runtime-settings/#account_allow_https_images).
+
 `client_uri` and `logo_uri` must be `https` URLs; `http` is accepted only for `localhost`, `127.0.0.1` and `[::1]`. On update, send `""` to clear a field; omitted fields are left unchanged.
 
 See [Per-Client Configuration](/clients/per-client-configuration/) for fields that override global settings.

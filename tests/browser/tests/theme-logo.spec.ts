@@ -79,3 +79,42 @@ test("login page and account UI render a cross-origin https logo", async ({ page
   await expect(page.locator('img[alt="Logo"]').first()).toHaveAttribute("src", CROSS_ORIGIN_LOGO);
   expect(violations).toEqual([]);
 });
+
+test("external dashboard logos require the Account UI opt-in", async ({ page, request }) => {
+  const token = await getAdminToken();
+  await updateSettings(token, { theme_logo_url: "" });
+  const created = await request.post("/admin/api/clients", {
+    headers: { Authorization: `Bearer ${token}` },
+    data: {
+      client_id: "wiki", client_name: "Wiki", client_type: "public",
+      redirect_uris: [`${BASE_URL}/callback`], show_in_account: true, logo_uri: CROSS_ORIGIN_LOGO,
+    },
+  });
+  expect(created.status()).toBe(201);
+  await serveCrossOriginLogo(page);
+  await page.goto("/admin/settings");
+  await page.fill("#username", ADMIN_USERNAME);
+  await page.fill("#password", ADMIN_PASSWORD);
+  await page.click('button[type="submit"]');
+  const security = page.getByRole("tab", { name: "Security" });
+  await security.click();
+  const toggle = page.getByText("Allow External HTTPS Images", { exact: true });
+  const guide = page.getByRole("link", { name: /nginx and Caddy examples/ });
+  await expect(guide).toBeHidden();
+  await toggle.click();
+  await expect(guide).toHaveAttribute("href", "https://getautentico.dev/deployment/reverse-proxy/#application-logos");
+  const saved = page.waitForResponse(r => r.url().endsWith("/admin/api/settings") && r.request().method() === "PUT");
+  await page.getByRole("button", { name: "Save All Settings" }).click();
+  expect((await saved).status()).toBe(204);
+  await page.reload();
+  await security.click();
+  await expect(guide).toBeVisible();
+
+  await page.goto("/account/");
+  await expectImageLoaded(page, '[data-testid="account-apps"] img');
+  await updateSettings(token, { account_allow_https_images: "false" });
+  const violations = collectCspViolations(page);
+  await page.reload();
+  await expect(page.getByTestId("account-apps").getByText("W", { exact: true })).toBeVisible();
+  expect(violations.some(message => message.includes(CROSS_ORIGIN_LOGO))).toBe(true);
+});

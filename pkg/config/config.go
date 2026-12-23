@@ -147,6 +147,7 @@ type Config struct {
 	CleanupIntervalStr                 string
 	CleanupRetention                   time.Duration
 	CleanupRetentionStr                string
+	AccountAllowHTTPSImages            bool
 	AuthPKCEEnforceSHA256              bool
 	RequireMfa                         bool
 	MfaMethod                          string

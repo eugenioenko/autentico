@@ -47,7 +47,7 @@ describe('Security Headers', () => {
     expect(resp.headers.get('Pragma')).toBe('no-cache');
   });
 
-  describe('theme logo URL', () => {
+  describe('image policy', () => {
     async function setLogo(value: string): Promise<Response> {
       const token = await getAdminToken();
       return putJSON(`${BASE_URL}/admin/api/settings`, { theme_logo_url: value }, token);
@@ -64,6 +64,32 @@ describe('Security Headers', () => {
       url.searchParams.set('code_challenge_method', 'S256');
       return fetch(url.toString(), { redirect: 'manual' });
     }
+
+    it('only relaxes img-src on Account UI documents while opted in', async () => {
+      const token = await getAdminToken();
+      const setImages = (value: string) =>
+        putJSON(`${BASE_URL}/admin/api/settings`, { account_allow_https_images: value }, token);
+      const imagePolicy = async (path: string) => {
+        const response = await getResponse(`${BASE_URL}${path}`);
+        expect(response.status, path).toBe(200);
+        return response.headers.get('Content-Security-Policy')?.match(/img-src [^;]+/)?.[0];
+      };
+      const restricted = "img-src 'self' data:";
+      expect(await imagePolicy('/account/')).toBe(restricted);
+      try {
+        expect((await setImages('true')).status).toBe(204);
+        for (const path of ['/account/', '/account/callback', '/account/security']) {
+          expect(await imagePolicy(path), path).toBe(restricted + ' https:');
+        }
+        for (const path of ['/admin/', '/account/api/settings', '/account/favicon.svg']) {
+          expect(await imagePolicy(path), path).toBe(restricted);
+        }
+        expect((await loginPage()).headers.get('Content-Security-Policy')).toContain(restricted + ';');
+      } finally {
+        expect((await setImages('false')).status).toBe(204);
+      }
+      expect(await imagePolicy('/account/')).toBe(restricted);
+    });
 
     it('allows a cross-origin https logo in img-src and renders it', async () => {
       expect((await setLogo('https://cdn.example.com/logo.svg')).status).toBe(204);

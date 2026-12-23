@@ -5,6 +5,8 @@ import (
 	"io/fs"
 	"net/http"
 	"strings"
+
+	"github.com/eugenioenko/autentico/pkg/middleware"
 )
 
 //go:embed all:dist
@@ -45,6 +47,9 @@ func Handler() http.Handler {
 				return
 			}
 		}
+
+		// CSP Level 3 §6.1.6: keep the default policy on static assets and API responses.
+		middleware.ApplyAccountImagePolicy(w, r)
 
 		// index.html must not be cached so the browser picks up new asset URLs after a deploy
 		w.Header().Set("Cache-Control", "no-cache")

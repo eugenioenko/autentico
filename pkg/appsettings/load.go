@@ -33,6 +33,7 @@ var defaults = map[string]string{
 	"trust_device_expiration":        "720h",
 	"cleanup_interval":               "6h",
 	"cleanup_retention":              "24h",
+	"account_allow_https_images":     "false",
 	"pkce_enforce_s256":              "true",
 	"require_mfa":                    "false",
 	"mfa_method":                     "totp",
@@ -243,6 +244,8 @@ func publishSettings(all map[string]string) {
 		cfg.CleanupRetentionStr = v
 		cfg.CleanupRetention = config.ParseDuration(v, cfg.CleanupRetention)
 	}
+	// CSP Level 3 §6.1.6: a missing or malformed opt-in must keep img-src restricted.
+	cfg.AccountAllowHTTPSImages = parseBool(all["account_allow_https_images"], false)
 	if v, ok := all["pkce_enforce_s256"]; ok {
 		cfg.AuthPKCEEnforceSHA256 = parseBool(v, true)
 	}

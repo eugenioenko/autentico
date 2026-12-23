@@ -143,3 +143,25 @@ func TestSecurityHeaders_CSPNonceUnique(t *testing.T) {
 	assert.NotEmpty(t, nonce2)
 	assert.NotEqual(t, nonce1, nonce2, "each request should have a unique CSP nonce")
 }
+
+func TestAccountImagePolicyOnlyChangesImgSrc(t *testing.T) {
+	original := *config.Get()
+	t.Cleanup(func() { config.Publish(original) })
+	cfg := original
+	cfg.Theme.LogoOrigin = "https://brand.example.org"
+	for _, enabled := range []bool{false, true} {
+		cfg.AccountAllowHTTPSImages = enabled
+		config.Publish(cfg)
+		handler := cspnonce.Middleware(SecurityHeadersMiddleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			before := w.Header().Get("Content-Security-Policy")
+			assert.Contains(t, before, "img-src 'self' data: https://brand.example.org;")
+			ApplyAccountImagePolicy(w, r)
+			want := before
+			if enabled {
+				want = strings.Replace(before, "https://brand.example.org;", "https:;", 1)
+			}
+			assert.Equal(t, []string{want}, w.Header().Values("Content-Security-Policy"))
+		})))
+		handler.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/account/", nil))
+	}
+}

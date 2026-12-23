@@ -229,3 +229,18 @@ func TestSettingsFailedCommitKeepsPolicyAndReleasesWriter(t *testing.T) {
 	require.NoError(t, applySettings(map[string]string{"require_mfa": "false"}))
 	require.False(t, config.Get().RequireMfa)
 }
+
+func TestAccountHTTPSImagesRequiresOptIn(t *testing.T) {
+	testutils.WithTestDB(t)
+	testutils.WithConfigOverride(t, func() {
+		require.NoError(t, EnsureDefaults())
+		value, err := GetSetting("account_allow_https_images")
+		require.NoError(t, err)
+		assert.Equal(t, "false", value)
+
+		for _, value := range []string{"true", "false", "true", "invalid"} {
+			require.NoError(t, applySettings(map[string]string{"account_allow_https_images": value}))
+			assert.Equal(t, value == "true", config.Get().AccountAllowHTTPSImages, "saved %q", value)
+		}
+	})
+}
