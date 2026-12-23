@@ -81,7 +81,7 @@ labels:
 
 You can serve application logos on the Autentico origin while keeping **Allow External HTTPS Images** off. Users’ browsers then request the images from your proxy, even when the application itself is offline.
 
-1. Put a trusted PNG at `/srv/autentico/logos/wiki.png` on the proxy. In Docker, mount the directory read-only at that path inside the proxy container.
+1. Put a trusted PNG at `/srv/autentico/logos/wiki.png` on the proxy. If you use Docker, mount the directory containing `wiki.png` read-only at `/srv/autentico/logos` inside the proxy container.
 2. Add the matching configuration below and reload your proxy. Keep your existing TLS settings.
 3. Open `https://auth.example.com/logos/wiki.png` and verify that it returns the image directly. In the admin UI, edit the client and paste that full URL into **Logo URL**. Enable **Show in Account Dashboard** and save.
 
