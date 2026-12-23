@@ -14,6 +14,7 @@ import (
 
 // HandleListGroups godoc
 // @Summary List all groups
+// @Description Requires the autentico-admin audience and the admin or directory role.
 // @Tags admin-groups
 // @Produce json
 // @Param sort query string false "Sort field (name, created_at, updated_at)"
@@ -23,12 +24,22 @@ import (
 // @Param offset query integer false "Number of results to skip" default(0)
 // @Security AdminAuth
 // @Success 200 {object} model.ListResponse[GroupResponse]
+// @Failure 401 {object} model.AuthErrorResponse
+// @Failure 403 {object} model.AuthErrorResponse
 // @Router /admin/api/groups [get]
 func HandleListGroups(w http.ResponseWriter, r *http.Request) {
+	handleListGroups(w, r, false)
+}
+
+func HandleDirectoryListGroups(w http.ResponseWriter, r *http.Request) {
+	handleListGroups(w, r, true)
+}
+
+func handleListGroups(w http.ResponseWriter, r *http.Request, activeOnly bool) {
 	params := api.ParseListParams(r)
 	params.Filters = api.ParseFilters(r, groupListConfig.AllowedFilters)
 
-	groups, total, err := ListGroupsWithParams(params)
+	groups, total, err := listGroupsWithParams(params, activeOnly)
 	if err != nil {
 		slog.Error("group: failed to list groups", "error", err)
 		utils.WriteErrorResponse(w, http.StatusInternalServerError, "server_error", "Failed to list groups")
@@ -77,12 +88,15 @@ func HandleCreateGroup(w http.ResponseWriter, r *http.Request) {
 
 // HandleGetGroup godoc
 // @Summary Get a group by ID
+// @Description Requires the autentico-admin audience and the admin or directory role.
 // @Tags admin-groups
 // @Produce json
 // @Param id path string true "Group ID"
 // @Security AdminAuth
 // @Success 200 {object} GroupResponse
 // @Failure 404 {object} model.ApiError
+// @Failure 401 {object} model.AuthErrorResponse
+// @Failure 403 {object} model.AuthErrorResponse
 // @Router /admin/api/groups/{id} [get]
 func HandleGetGroup(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
@@ -180,11 +194,14 @@ func HandleDeleteGroup(w http.ResponseWriter, r *http.Request) {
 
 // HandleListMembers godoc
 // @Summary List members of a group
+// @Description Requires the autentico-admin audience and the admin or directory role.
 // @Tags admin-groups
 // @Produce json
 // @Param id path string true "Group ID"
 // @Security AdminAuth
 // @Success 200 {array} GroupMemberResponse
+// @Failure 401 {object} model.AuthErrorResponse
+// @Failure 403 {object} model.AuthErrorResponse
 // @Router /admin/api/groups/{id}/members [get]
 func HandleListMembers(w http.ResponseWriter, r *http.Request) {
 	groupID := r.PathValue("id")
@@ -283,11 +300,14 @@ func HandleRemoveMember(w http.ResponseWriter, r *http.Request) {
 
 // HandleGetUserGroups godoc
 // @Summary Get groups for a user
+// @Description Requires the autentico-admin audience and the admin or directory role.
 // @Tags admin-groups
 // @Produce json
 // @Param id path string true "User ID"
 // @Security AdminAuth
 // @Success 200 {array} GroupResponse
+// @Failure 401 {object} model.AuthErrorResponse
+// @Failure 403 {object} model.AuthErrorResponse
 // @Router /admin/api/users/{id}/groups [get]
 func HandleGetUserGroups(w http.ResponseWriter, r *http.Request) {
 	userID := r.PathValue("id")
@@ -298,6 +318,31 @@ func HandleGetUserGroups(w http.ResponseWriter, r *http.Request) {
 	groups, err := GroupsByUserID(userID)
 	if err != nil {
 		slog.Error("group: failed to list groups for user", "error", err, "user_id", userID)
+		utils.WriteErrorResponse(w, http.StatusInternalServerError, "server_error", "Failed to list groups")
+		return
+	}
+	utils.SuccessResponse(w, groups, http.StatusOK)
+}
+
+// HandleDirectoryGroup reports the same active member count as the directory list.
+func HandleDirectoryGroup(w http.ResponseWriter, r *http.Request) {
+	groups, err := directoryGroupByID(r.PathValue("id"))
+	if err != nil {
+		// Security invariants §Admin API access: never fall back to admin data.
+		utils.WriteErrorResponse(w, http.StatusInternalServerError, "server_error", "Failed to read group")
+		return
+	}
+	if len(groups) == 0 {
+		// Security invariants §Admin API access: mirror the admin lookup for unknown groups.
+		utils.WriteErrorResponse(w, http.StatusNotFound, "not_found", "Group not found")
+		return
+	}
+	utils.SuccessResponse(w, groups[0], http.StatusOK)
+}
+
+func HandleDirectoryUserGroups(w http.ResponseWriter, r *http.Request) {
+	groups, err := directoryGroupsByUserID(r.PathValue("id"))
+	if err != nil {
 		utils.WriteErrorResponse(w, http.StatusInternalServerError, "server_error", "Failed to list groups")
 		return
 	}

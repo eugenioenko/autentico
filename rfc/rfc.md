@@ -159,6 +159,7 @@ At the end of each phase, verify that every endpoint or capability introduced by
 |---------|---------|-------------|--------|
 | MUST | §3.1 | Set `WWW-Authenticate` header on 401 | ✅ Fixed (PR #108); extended to `admin_auth` and `auth_audience` middleware (2026-03-30) |
 | MUST NOT | §2.2 | Reject requests with token in both header and body | ✅ Fixed (2026-03-30) |
+| SHOULD | §3.1 | Reject insufficient privileges with 403 | Admin API checks the audience and live role. Only six directory reads also accept `directory` (#659). |
 | SHOULD | §2.1 | Accept `Bearer` prefix case-insensitively | ✅ Fixed (2026-03-30) |
 | SHOULD | §2.2 | Support form-encoded `access_token` on POST endpoints | ✅ Verified — already implemented in `userinfo/handler.go` |
 

@@ -80,7 +80,29 @@ Below is a complete listing of all endpoints organized by category. The OAuth2 p
 
 ## Admin API
 
-All admin endpoints require a bearer token with admin role.
+Use a live user access token with `autentico-admin` in its audience. The server checks the current user role on every request. All operations require `admin` except the directory reads below. An invalid or revoked token returns 401. An insufficient role or audience returns 403.
+
+### Directory reads
+
+The [`directory` role](/users/overview/#roles) can use these GET endpoints under `/admin/api`.
+
+| Path | Data available |
+|---|---|
+| `/users`, `/users/{id}` | Active users’ IDs, usernames, email addresses, [profile fields](/users/user-model/#oidc-profile-fields) and group names. Verification flags, roles, timestamps, lockout and MFA state are excluded. |
+| `/groups`, `/groups/{id}` | Group IDs, names, descriptions, timestamps and active member counts |
+| `/groups/{id}/members` | Active members’ user IDs, usernames, email addresses and membership dates |
+| `/users/{id}/groups` | Groups for an active user |
+
+For example, to find people to invite from the `app_users` group, send a user bearer token issued to a trusted client with the [admin audience](/configuration/per-client-overrides/#allowed_audiences).
+
+```bash
+curl -H "Authorization: Bearer $DIRECTORY_TOKEN" \
+  "$AUTENTICO_URL/admin/api/users?group=app_users&sort=family_name&limit=20&offset=0"
+```
+
+Both lists support `search`, `sort`, `order`, `limit` and `offset`. Read the current page from `data.items` and the match count from `data.total`. User search and sorting cover ID, username, email, given, middle and family names, nickname and phone number. The default sort is username. The group filter matches a group name. Directory queries ignore admin-only filters and sort keys, including role, verification state and creation dates.
+
+All writes, `POST /admin/api/users/lookup`, custom claims and session data require `admin`.
 
 ### Users
 

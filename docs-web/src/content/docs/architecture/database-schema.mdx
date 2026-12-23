@@ -17,7 +17,7 @@ Stores all user accounts.
 | `username` | TEXT UNIQUE | Login name |
 | `email` | TEXT UNIQUE | Optional; enforced unique if set |
 | `password` | TEXT | bcrypt or Argon2id hash (NULL for passkey-only users) |
-| `role` | TEXT | `user` or `admin` |
+| `role` | TEXT | `user`, `directory` or `admin` |
 | `two_factor_enabled` | BOOLEAN | Whether 2FA is enabled |
 | `totp_secret` | TEXT | AES-256-GCM ciphertext (`totp:v1:`), authenticated to the user ID; encryption key stays in `.env` or the environment |
 | `totp_verified` | BOOLEAN | Whether enrollment is complete |

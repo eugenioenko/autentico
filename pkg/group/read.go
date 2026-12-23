@@ -21,6 +21,11 @@ var groupListConfig = api.ListConfig{
 }
 
 func ListGroupsWithParams(params api.ListParams) ([]GroupResponse, int, error) {
+	// Admin API access (#659): keep the existing count for admins.
+	return listGroupsWithParams(params, false)
+}
+
+func listGroupsWithParams(params api.ListParams, activeOnly bool) ([]GroupResponse, int, error) {
 	lq := api.BuildListQuery(params, groupListConfig)
 
 	baseWhere := "WHERE 1=1"
@@ -31,12 +36,22 @@ func ListGroupsWithParams(params api.ListParams) ([]GroupResponse, int, error) {
 		return nil, 0, fmt.Errorf("failed to count groups: %w", err)
 	}
 
+	groups, err := groupsWithCounts(activeOnly, baseWhere+lq.Where+lq.Order, lq.Args...)
+	return groups, total, err
+}
+
+func groupsWithCounts(activeOnly bool, clause string, args ...any) ([]GroupResponse, error) {
+	// Admin API access (#659): directory counts match the visible members.
+	members := "SELECT COUNT(*) FROM user_groups ug WHERE ug.group_id = groups.id"
+	if activeOnly {
+		members += " AND EXISTS (SELECT 1 FROM users WHERE id = ug.user_id AND deactivated_at IS NULL)"
+	}
 	query := `SELECT groups.id, groups.name, groups.description, groups.created_at, groups.updated_at,
-		(SELECT COUNT(*) FROM user_groups WHERE user_groups.group_id = groups.id) AS member_count
-		FROM groups ` + baseWhere + lq.Where + lq.Order
-	rows, err := db.GetDB().Query(query, lq.Args...)
+		(` + members + `) AS member_count
+		FROM groups ` + clause
+	rows, err := db.GetDB().Query(query, args...)
 	if err != nil {
-		return nil, 0, fmt.Errorf("failed to list groups: %w", err)
+		return nil, fmt.Errorf("failed to list groups: %w", err)
 	}
 	defer func() { _ = rows.Close() }()
 
@@ -44,14 +59,27 @@ func ListGroupsWithParams(params api.ListParams) ([]GroupResponse, int, error) {
 	for rows.Next() {
 		var g GroupResponse
 		if err := rows.Scan(&g.ID, &g.Name, &g.Description, &g.CreatedAt, &g.UpdatedAt, &g.MemberCount); err != nil {
-			return nil, 0, fmt.Errorf("failed to scan group: %w", err)
+			return nil, fmt.Errorf("failed to scan group: %w", err)
 		}
 		groups = append(groups, g)
 	}
 	if groups == nil {
 		groups = []GroupResponse{}
 	}
-	return groups, total, rows.Err()
+	return groups, rows.Err()
+}
+
+func directoryGroupByID(id string) ([]GroupResponse, error) {
+	// Security invariants §Admin API access: use the same count as the directory list.
+	return groupsWithCounts(true, "WHERE groups.id = ?", id)
+}
+
+func directoryGroupsByUserID(userID string) ([]GroupResponse, error) {
+	// Security invariants §Admin API access: hide inactive accounts in both directions.
+	return groupsWithCounts(true, `WHERE groups.id IN (
+		SELECT ug.group_id FROM user_groups ug JOIN users u ON u.id = ug.user_id
+		WHERE u.id = ? AND u.deactivated_at IS NULL
+	) ORDER BY groups.name`, userID)
 }
 
 func ListGroups() ([]GroupResponse, error) {
