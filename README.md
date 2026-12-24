@@ -481,7 +481,7 @@ Auténtico's `auth_mode` setting controls which credential types are accepted. I
 
 ## Multi-Factor Authentication
 
-When `require_mfa` is `true`, all users must complete an MFA step after password authentication.
+When `require_mfa` is `true`, all users must complete an MFA step after password authentication, unless they are on a trusted device.
 
 **TOTP**
 
