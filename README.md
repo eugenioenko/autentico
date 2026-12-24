@@ -421,7 +421,7 @@ These live in the `settings` database table and are loaded into memory at startu
 | `authorization_code_expiration`  | Auth code lifetime                                     | `10m`            |
 | `access_token_audience`          | JWT `aud` claim (JSON array)                           | `[]`             |
 | `auth_mode`                      | `password` \| `password_and_passkey` \| `passkey_only` | `password`       |
-| `mfa_enabled`                    | Require MFA for all users                              | `false`          |
+| `require_mfa`                    | Require MFA for all users                              | `false`          |
 | `mfa_method`                     | `totp` \| `email`                                      | `totp`           |
 | `trust_device_enabled`           | Allow users to bypass MFA on trusted devices           | `false`          |
 | `trust_device_expiration`        | Trusted device token lifetime                          | `720h` (30 days) |
@@ -473,7 +473,7 @@ Auténtico's `auth_mode` setting controls which credential types are accepted. I
 
 | Mode                   | Behavior                                                                                                                                                                      |
 | ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `password`             | Standard username + password. MFA is applied on top if `mfa_enabled` is true.                                                                                                 |
+| `password`             | Standard username + password. MFA is applied on top if `require_mfa` is true.                                                                                                 |
 | `password_and_passkey` | Users can authenticate with either password or a registered passkey. Password flow optionally includes MFA.                                                                   |
 | `passkey_only`         | Password authentication is disabled. Users authenticate exclusively with passkeys; Enter in the username field starts passkey login. New users can sign up when self-signup is enabled. |
 
@@ -481,7 +481,7 @@ Auténtico's `auth_mode` setting controls which credential types are accepted. I
 
 ## Multi-Factor Authentication
 
-When `mfa_enabled` is `true`, all users must complete an MFA step after password authentication.
+When `require_mfa` is `true`, all users must complete an MFA step after password authentication.
 
 **TOTP**
 
@@ -553,7 +553,7 @@ curl -H "Authorization: Bearer $ADMIN_TOKEN" http://localhost:9999/admin/api/set
 curl -X PUT \
   -H "Authorization: Bearer $ADMIN_TOKEN" \
   -H "Content-Type: application/json" \
-  -d '{"mfa_enabled": "true", "mfa_method": "totp"}' \
+  -d '{"require_mfa": "true", "mfa_method": "totp"}' \
   http://localhost:9999/admin/api/settings
 ```
 
