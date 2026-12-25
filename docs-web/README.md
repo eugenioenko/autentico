@@ -1,49 +1,37 @@
-# Starlight Starter Kit: Basics
+# Autentico documentation
 
-[![Built with Starlight](https://astro.badg.es/v2/built-with-starlight/tiny.svg)](https://starlight.astro.build)
+The source of the documentation published at [getautentico.dev](https://getautentico.dev). It is an [Astro](https://astro.build) site that uses the [Starlight](https://starlight.astro.build) theme.
 
-```
-pnpm create astro@latest -- --template starlight
-```
+## Run it locally
 
-> 🧑‍🚀 **Seasoned astronaut?** Delete this file. Have fun!
+Use the Node.js version in [`.node-version`](../.node-version) and the pnpm version in the root [`package.json`](../package.json) (`packageManager`). The publishing workflow uses the same two files.
 
-## 🚀 Project Structure
+From the repository root:
 
-Inside of your Astro + Starlight project, you'll see the following folders and files:
-
-```
-.
-├── public/
-├── src/
-│   ├── assets/
-│   ├── content/
-│   │   └── docs/
-│   └── content.config.ts
-├── astro.config.mjs
-├── package.json
-└── tsconfig.json
+```bash
+cd docs-web
+pnpm install
+pnpm dev
 ```
 
-Starlight looks for `.md` or `.mdx` files in the `src/content/docs/` directory. Each file is exposed as a route based on its file name.
+`pnpm dev` prints the local address, by default `http://localhost:4321`, and reloads the page when you save a file.
 
-Images can be added to `src/assets/` and embedded in Markdown with a relative link.
+| Command        | What it does                                                     |
+| :------------- | :--------------------------------------------------------------- |
+| `pnpm dev`     | Starts the development server                                    |
+| `pnpm build`   | Builds the site into `docs-web/dist/`                            |
+| `pnpm preview` | Serves the result of `pnpm build`, to check it before publishing |
 
-Static assets, like favicons, can be placed in the `public/` directory.
+Run `pnpm build` before you open a pull request. It is the same build that publishes the site.
 
-## 🧞 Commands
+## Where things are
 
-All commands are run from the root of the project, from a terminal:
+| Path                | What it holds                                                                                       |
+| :------------------ | :-------------------------------------------------------------------------------------------------- |
+| `src/content/docs/` | The pages. A file's path is its address: `deployment/docker` is at `/deployment/docker/`            |
+| `astro.config.mjs`  | Site settings and the sidebar. The sidebar is written by hand, so add a new page there too          |
+| `public/llms.txt`   | The documentation as one plain-text file. It is edited by hand, so update it when a page changes    |
 
-| Command                   | Action                                           |
-| :------------------------ | :----------------------------------------------- |
-| `pnpm install`             | Installs dependencies                            |
-| `pnpm dev`             | Starts local dev server at `localhost:4321`      |
-| `pnpm build`           | Build your production site to `./dist/`          |
-| `pnpm preview`         | Preview your build locally, before deploying     |
-| `pnpm astro ...`       | Run CLI commands like `astro add`, `astro check` |
-| `pnpm astro -- --help` | Get help using the Astro CLI                     |
+## Publishing
 
-## 👀 Want to learn more?
-
-Check out [Starlight’s docs](https://starlight.astro.build/), read [the Astro documentation](https://docs.astro.build), or jump into the [Astro Discord server](https://astro.build/chat).
+[`.github/workflows/docs.yml`](../.github/workflows/docs.yml) builds the site and deploys it to GitHub Pages when a change under `docs-web/` reaches `main`. It can also be started by hand from the Actions tab.
