@@ -14,6 +14,7 @@ import UserClaimsDrawer from "../components/users/UserClaimsDrawer";
 import UserSessionsDrawer from "../components/users/UserSessionsDrawer";
 import DeletionRequestsTab from "../components/users/DeletionRequestsTab";
 import SignupInvitesTab from "../components/users/SignupInvitesTab";
+import { ROLE_OPTIONS } from "../constants/roles";
 import { DEFAULT_PAGE_SIZE } from "../constants/table";
 import CountTooltip from "../components/CountTooltip";
 import CopyText from "../components/CopyText";
@@ -90,10 +91,7 @@ export default function UsersPage() {
         key: "role",
         label: "Role",
         allLabel: "All roles",
-        options: [
-          { value: "admin", label: "Admin" },
-          { value: "user", label: "User" },
-        ],
+        options: ROLE_OPTIONS,
       },
       {
         key: "totp_verified",

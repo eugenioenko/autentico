@@ -45,7 +45,7 @@ import (
 // @securityDefinitions.apikey AdminAuth
 // @in header
 // @name Authorization
-// @description Admin access token — requires admin role and autentico-admin audience. Type "Bearer" followed by your token.
+// @description Requires the autentico-admin audience and a current admin role. Designated directory reads also accept the directory role. Type "Bearer" followed by your token.
 
 // @securityDefinitions.apikey UserAuth
 // @in header

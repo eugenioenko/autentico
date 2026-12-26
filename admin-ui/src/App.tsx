@@ -1,33 +1,49 @@
 import { lazy, Suspense, useMemo } from "react";
 import { BrowserRouter, Routes, Route, Navigate, useNavigate, useLocation, Outlet } from "react-router-dom";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { Toaster } from "@yarcl/react";
-import { AuthProvider, RequireAuth, useAuth } from "oidc-js-react";
+import { QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-query";
+import { Alert, Button, Spinner, Stack, Toaster } from "@yarcl/react";
+import { AuthProvider, RequireAuth } from "oidc-js-react";
 import type { OidcConfig } from "oidc-js-react";
+import apiClient from "./api/client";
 import AuthBridge from "./components/AuthBridge";
 import AdminLayout from "./layouts/AdminLayout";
+import "./pages/AuthScreen.css";
 
-function parseJwtPayload(token: string): Record<string, unknown> | null {
-  try {
-    const base64 = token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
-    return JSON.parse(atob(base64));
-  } catch {
-    return null;
+function AdminAccess() {
+  // Security invariants §Admin API access. A token can outlive the admin role.
+  // Check the current account before mounting even pages backed by directory APIs.
+  const access = useQuery({
+    queryKey: ["admin-access"],
+    queryFn: async ({ signal }) => {
+      const { data } = await apiClient.get<{ data: { role: string } }>("/account/api/profile", { signal });
+      if (!data.data?.role) throw new Error("Missing account role");
+      return data.data.role === "admin";
+    },
+    refetchOnMount: "always",
+    gcTime: 0,
+  });
+
+  if (!access.isFetchedAfterMount || access.isPending) return <Spinner label="Checking admin access" />;
+  // A failed refetch can retain a previous admin result. Keep the page hidden until a check succeeds.
+  if (access.isError) {
+    return (
+      <div className="auth-screen">
+        <Stack gap="lg" align="center" className="auth-screen-content">
+          <Alert color="danger" title="Couldn’t verify administrator access">
+            Check your connection and try again.
+          </Alert>
+          <Button loading={access.isFetching} onClick={() => void access.refetch()}>Try again</Button>
+        </Stack>
+      </div>
+    );
   }
+  if (!access.data) return <Navigate to="/access-denied" replace />;
+  return <Outlet />;
 }
 
 function ProtectedRoute() {
   const { pathname } = useLocation();
-  const { tokens } = useAuth();
-
-  if (tokens.access) {
-    const payload = parseJwtPayload(tokens.access);
-    if (payload && payload.role !== "admin") {
-      return <Navigate to="/access-denied" replace />;
-    }
-  }
-
-  return <RequireAuth key={pathname}><Outlet /></RequireAuth>;
+  return <RequireAuth key={pathname}><AdminAccess /></RequireAuth>;
 }
 
 const LoginPage = lazy(() => import("./pages/LoginPage"));
