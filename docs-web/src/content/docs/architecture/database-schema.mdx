@@ -170,7 +170,7 @@ Pending MFA challenges (TOTP or email OTP).
 | `code` | TEXT | OTP code (email OTP only) |
 | `login_state` | TEXT | JSON blob with OAuth params to resume after MFA |
 | `created_at` | DATETIME | |
-| `expires_at` | DATETIME | 5 minutes |
+| `expires_at` | DATETIME | 10 minutes |
 | `used` | BOOLEAN | Single-use |
 | `failed_attempts` | INTEGER | Failed verification counter |
 | `otp_sent_at` | DATETIME | When the OTP email was last sent |
