@@ -12,6 +12,13 @@
   white-space: nowrap;
 }
 
+/* Row dialogs are inside the cell, so they would inherit its nowrap and alignment and overflow sideways. */
+.data-table-frame td .yarcl-modal {
+  text-align: start;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
 .data-table-frame th {
   color: light-dark(var(--yarcl-neutral-text), var(--yarcl-neutral-muted));
   background: light-dark(
