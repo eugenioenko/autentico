@@ -77,6 +77,53 @@ labels:
 </TabItem>
 </Tabs>
 
+## Application logos
+
+You can serve application logos on the Autentico origin while keeping **Allow External HTTPS Images** off. Users’ browsers then request the images from your proxy, even when the application itself is offline.
+
+1. Put a trusted PNG at `/srv/autentico/logos/wiki.png` on the proxy. If you use Docker, mount the directory containing `wiki.png` read-only at `/srv/autentico/logos` inside the proxy container.
+2. Add the matching configuration below and reload your proxy. Keep your existing TLS settings.
+3. Open `https://auth.example.com/logos/wiki.png` and verify that it returns the image directly. In the admin UI, edit the client and paste that full URL into **Logo URL**. Enable **Show in Account Dashboard** and save.
+
+<Aside type="caution">
+These files are public and share your identity provider’s origin. Use a dedicated directory of administrator-managed images. Keep user uploads, HTML, scripts, secrets and symlinks out of it. Avoid forwarding requests or cookies to application servers.
+</Aside>
+
+<Tabs>
+<TabItem label="nginx">
+
+Add this location inside the HTTPS `server` block alongside the existing `location /`. nginx appends the request path, including `/logos/`, to `root`.
+
+```nginx
+location ^~ /logos/ {
+    root /srv/autentico;
+    try_files $uri =404;
+}
+```
+
+</TabItem>
+<TabItem label="Caddy">
+
+Replace the single `reverse_proxy` line in your site block with these two handlers. Adjust the upstream address to match your deployment.
+
+```
+handle /logos/* {
+    root * /srv/autentico
+    file_server
+}
+
+handle {
+    reverse_proxy localhost:9999
+}
+```
+
+</TabItem>
+</Tabs>
+
+Use the same scheme, hostname and port as the Account UI. A sibling host such as `logos.example.com` has a different origin. Redirecting the browser there still requires the destination to be allowed by the image policy.
+
+If you need images from other hosts, review the [external HTTPS image setting](/configuration/runtime-settings/#account_allow_https_images) and its privacy implications.
+
 ## CORS
 
 If your relying party SPA needs to call the token endpoint from a browser, configure allowed origins via the Admin UI (CORS page) or the `cors_allowed_origins` runtime setting:

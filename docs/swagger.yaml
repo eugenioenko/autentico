@@ -3479,7 +3479,9 @@ paths:
     put:
       consumes:
       - application/json
-      description: Update multiple settings by key-value pairs.
+      description: Update multiple settings by key-value pairs. Set account_allow_https_images
+        to "true" to allow images from any HTTPS origin in the Account UI only (default
+        "false").
       responses:
         "204":
           description: No Content

@@ -168,6 +168,15 @@ Configurable via the dedicated **CORS** page in the Admin UI sidebar.
 
 ## Security
 
+### `account_allow_https_images`
+Default: `false`
+
+In **Settings → Security → Account Dashboard**, enable **Allow External HTTPS Images** to let the entire Account UI load images from any HTTPS host. Reload open Account pages after changing this setting. Login, consent and admin pages keep their existing policies.
+
+By default, the browser can load images from the Autentico origin, inline image data and the configured theme logo origin. The application **Logo URL** field still requires an absolute URL. Autentico stores the URL. The browser fetches the image directly.
+
+External hosts can see users’ IP addresses and track visits. Allowing any HTTPS host also weakens protection against data leaks through image requests. To keep the default policy, [serve logos through nginx or Caddy](/deployment/reverse-proxy/#application-logos).
+
 ### `pkce_enforce_s256`
 Default: `true`
 

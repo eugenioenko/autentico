@@ -131,7 +131,7 @@ func HandleGetSettings(w http.ResponseWriter, _ *http.Request) {
 
 // HandlePutSettings godoc
 // @Summary Update system settings
-// @Description Update multiple settings by key-value pairs.
+// @Description Update multiple settings by key-value pairs. Set account_allow_https_images to "true" to allow images from any HTTPS origin in the Account UI only (default "false").
 // @Tags admin-settings
 // @Accept json
 // @Security AdminAuth
