@@ -1145,7 +1145,7 @@ make conformance-suite
 
 ### Load Testing
 
-Stress tests using [k6](https://k6.io) exercise the full PKCE auth code flow (authorize → login → token exchange → introspect → refresh). See the [performance benchmarks](#on-sqlite-as-the-database) for results and [`stress/README.md`](stress/README.md) for the full methodology, test profiles, and how to reproduce.
+Stress tests using [k6](https://k6.io) exercise the full PKCE auth code flow (authorize → login → token exchange → introspect → refresh). See the [performance benchmarks](#why-sqlite) for results and [`stress/README.md`](stress/README.md) for the full methodology, test profiles, and how to reproduce.
 
 ### Reproducibility
 
