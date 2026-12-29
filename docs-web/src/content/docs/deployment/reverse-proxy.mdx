@@ -9,6 +9,8 @@ Autentico listens on plain HTTP. Always deploy it behind a TLS-terminating rever
 
 <Aside type="caution">
 Set `AUTENTICO_APP_URL` to your public HTTPS URL — not the internal HTTP address. The issuer claim in tokens and the OIDC discovery document are derived from this value.
+
+Set `AUTENTICO_LISTEN_PORT` to the port the proxy forwards to (`9999` in the examples below). Without it, an `https://` URL with no port makes the server bind 443.
 </Aside>
 
 <Tabs>

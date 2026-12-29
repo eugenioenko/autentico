@@ -81,6 +81,7 @@ For a custom URL, pass it via environment variable:
 ```bash
 docker run -p 9999:9999 -v autentico-data:/app/data \
   -e AUTENTICO_APP_URL=https://auth.example.com \
+  -e AUTENTICO_LISTEN_PORT=9999 \
   ghcr.io/eugenioenko/autentico:latest start --auto-setup
 ```
 
