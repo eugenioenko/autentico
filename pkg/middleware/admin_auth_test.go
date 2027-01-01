@@ -255,16 +255,12 @@ func TestAdminAuthMiddlewareUserNotFound(t *testing.T) {
 	assert.Contains(t, rr.Body.String(), "User not found")
 }
 
-func TestAdminAuthMiddlewareAdminUser(t *testing.T) {
-	_, err := db.InitTestDB()
-	if err != nil {
-		t.Fatalf("Failed to initialize test database: %v", err)
-	}
-	defer db.CloseDB()
-
+func liveAdminToken(t *testing.T) (string, string) {
+	t.Helper()
+	testutils.WithTestDB(t)
 	// Create an admin user
 	userID := xid.New().String()
-	_, err = db.GetDB().Exec(`
+	_, err := db.GetDB().Exec(`
 		INSERT INTO users (id, username, email, password, role) VALUES (?, ?, ?, ?, ?)
 	`, userID, "adminuser", "admin@example.com", "hashedpassword", "admin")
 	assert.NoError(t, err)
@@ -289,6 +285,42 @@ func TestAdminAuthMiddlewareAdminUser(t *testing.T) {
 	`, "tok-"+sessionID[:6], userID, utils.HashToken(token), utils.HashToken("refresh-"+sessionID[:6]), now.Add(time.Hour), now.Add(time.Hour), now, testutils.StoredTokenClientID(token), testutils.StoredTokenACR(token))
 	assert.NoError(t, err)
 
+	return userID, token
+}
+
+func TestDirectoryAuthMiddleware(t *testing.T) {
+	id, token := liveAdminToken(t)
+	admin := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusNoContent) })
+	directory := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		assert.Equal(t, "directory", UserFromContext(r.Context()).Role)
+		w.WriteHeader(http.StatusOK)
+	})
+	shared := DirectoryAuthMiddleware(admin, directory)
+	for _, tc := range []struct {
+		role, method string
+		handler      http.Handler
+		want         int
+	}{
+		{"admin", "GET", shared, 204},
+		{"directory", "GET", shared, 200},
+		{"directory", "HEAD", shared, 200},
+		{"directory", "POST", shared, 403},
+		{"directory", "GET", AdminAuthMiddleware(admin), 403},
+		{"user", "GET", shared, 403},
+		{"unknown", "GET", shared, 403},
+	} {
+		_, err := db.GetDB().Exec("UPDATE users SET role=? WHERE id=?", tc.role, id)
+		assert.NoError(t, err)
+		req := httptest.NewRequest(tc.method, "/test", nil)
+		req.Header.Set("Authorization", "Bearer "+token)
+		w := httptest.NewRecorder()
+		tc.handler.ServeHTTP(w, req)
+		assert.Equal(t, tc.want, w.Code, "%s %s", tc.role, tc.method)
+	}
+}
+
+func TestAdminAuthMiddlewareAdminUser(t *testing.T) {
+	_, token := liveAdminToken(t)
 	handlerCalled := false
 	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		handlerCalled = true

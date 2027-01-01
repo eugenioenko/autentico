@@ -2089,6 +2089,7 @@ const docTemplate = `{
                         "AdminAuth": []
                     }
                 ],
+                "description": "Requires the autentico-admin audience and the admin or directory role.",
                 "produces": [
                     "application/json"
                 ],
@@ -2136,6 +2137,18 @@ const docTemplate = `{
                         "description": "OK",
                         "schema": {
                             "$ref": "#/definitions/model.ListResponse-group_GroupResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/model.AuthErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/model.AuthErrorResponse"
                         }
                     }
                 }
@@ -2190,6 +2203,7 @@ const docTemplate = `{
                         "AdminAuth": []
                     }
                 ],
+                "description": "Requires the autentico-admin audience and the admin or directory role.",
                 "produces": [
                     "application/json"
                 ],
@@ -2211,6 +2225,18 @@ const docTemplate = `{
                         "description": "OK",
                         "schema": {
                             "$ref": "#/definitions/group.GroupResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/model.AuthErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/model.AuthErrorResponse"
                         }
                     },
                     "404": {
@@ -2495,6 +2521,7 @@ const docTemplate = `{
                         "AdminAuth": []
                     }
                 ],
+                "description": "Requires the autentico-admin audience and the admin or directory role.",
                 "produces": [
                     "application/json"
                 ],
@@ -2519,6 +2546,18 @@ const docTemplate = `{
                             "items": {
                                 "$ref": "#/definitions/group.GroupMemberResponse"
                             }
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/model.AuthErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/model.AuthErrorResponse"
                         }
                     }
                 }
@@ -3614,6 +3653,7 @@ const docTemplate = `{
                         "AdminAuth": []
                     }
                 ],
+                "description": "Requires the autentico-admin audience. Admins receive full user records. Directory callers receive ID, username, email, profile fields and group names only. Directory queries support search, profile sorting, paging and group filtering. Role, verification and timestamp parameters are ignored.",
                 "produces": [
                     "application/json"
                 ],
@@ -3657,7 +3697,7 @@ const docTemplate = `{
                     },
                     {
                         "type": "string",
-                        "description": "Filter by role (admin, user)",
+                        "description": "Filter by role (admin, directory, user). Admin only",
                         "name": "role",
                         "in": "query"
                     },
@@ -3697,6 +3737,18 @@ const docTemplate = `{
                         "description": "OK",
                         "schema": {
                             "$ref": "#/definitions/model.ListResponse-user_UserResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/model.AuthErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/model.AuthErrorResponse"
                         }
                     },
                     "500": {
@@ -3815,6 +3867,7 @@ const docTemplate = `{
                         "AdminAuth": []
                     }
                 ],
+                "description": "Requires the autentico-admin audience. Admins receive full user records. Directory callers receive ID, username, email, profile fields and group names only.",
                 "produces": [
                     "application/json"
                 ],
@@ -3842,6 +3895,18 @@ const docTemplate = `{
                         "description": "Bad Request",
                         "schema": {
                             "$ref": "#/definitions/model.ApiError"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/model.AuthErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/model.AuthErrorResponse"
                         }
                     },
                     "404": {
@@ -4178,6 +4243,7 @@ const docTemplate = `{
                         "AdminAuth": []
                     }
                 ],
+                "description": "Requires the autentico-admin audience and the admin or directory role.",
                 "produces": [
                     "application/json"
                 ],
@@ -4202,6 +4268,18 @@ const docTemplate = `{
                             "items": {
                                 "$ref": "#/definitions/group.GroupResponse"
                             }
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/model.AuthErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/model.AuthErrorResponse"
                         }
                     }
                 }
@@ -7181,7 +7259,12 @@ const docTemplate = `{
                 },
                 "role": {
                     "description": "optional role assignment",
-                    "type": "string"
+                    "type": "string",
+                    "enum": [
+                        "user",
+                        "directory",
+                        "admin"
+                    ]
                 },
                 "username": {
                     "type": "string"
@@ -7343,7 +7426,12 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "role": {
-                    "type": "string"
+                    "type": "string",
+                    "enum": [
+                        "user",
+                        "directory",
+                        "admin"
+                    ]
                 },
                 "totp_verified": {
                     "type": "boolean"
@@ -7387,7 +7475,7 @@ const docTemplate = `{
     },
     "securityDefinitions": {
         "AdminAuth": {
-            "description": "Admin access token — requires admin role and autentico-admin audience. Type \"Bearer\" followed by your token.",
+            "description": "Requires the autentico-admin audience and a current admin role. Designated directory reads also accept the directory role. Type \"Bearer\" followed by your token.",
             "type": "apiKey",
             "name": "Authorization",
             "in": "header"

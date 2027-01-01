@@ -3,6 +3,7 @@ import { useForm } from "react-hook-form";
 import { Button, Drawer, Input, Select, Stack, toast } from "@yarcl/react";
 import { useCreateUser } from "../../hooks/useUsers";
 import type { UserCreateRequest } from "../../types/user";
+import { DIRECTORY_HELP, ROLE_OPTIONS } from "../../constants/roles";
 import { FormField } from "../FormField";
 import PasswordInput from "../PasswordInput";
 import { emailRule } from "../../lib/validation";
@@ -11,11 +12,6 @@ interface UserCreateFormProps {
   open: boolean;
   onClose: () => void;
 }
-
-const ROLE_OPTIONS = [
-  { label: "User", value: "user" },
-  { label: "Admin", value: "admin" },
-];
 
 const EMPTY: UserCreateRequest = { username: "", password: "", email: "", role: "user" };
 
@@ -75,7 +71,7 @@ export default function UserCreateForm({ open, onClose }: UserCreateFormProps) {
             {(field) => <Input {...field} type="email" value={field.value ?? ""} />}
           </FormField>
 
-          <FormField control={control} name="role" label="Role">
+          <FormField control={control} name="role" label="Role" description={DIRECTORY_HELP}>
             {(field) => (
               <Select
                 options={ROLE_OPTIONS}

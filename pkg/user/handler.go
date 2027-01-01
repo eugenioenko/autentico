@@ -62,6 +62,7 @@ func HandleCreateUser(w http.ResponseWriter, r *http.Request) {
 
 // HandleGetUser godoc
 // @Summary Get a user by ID
+// @Description Requires the autentico-admin audience. Admins receive full user records. Directory callers receive ID, username, email, profile fields and group names only.
 // @Tags admin-users
 // @Produce json
 // @Param id path string true "User ID"
@@ -69,6 +70,8 @@ func HandleCreateUser(w http.ResponseWriter, r *http.Request) {
 // @Success 200 {object} UserResponse
 // @Failure 400 {object} model.ApiError
 // @Failure 404 {object} model.ApiError
+// @Failure 401 {object} model.AuthErrorResponse
+// @Failure 403 {object} model.AuthErrorResponse
 // @Router /admin/api/users/{id} [get]
 func HandleGetUser(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
@@ -290,6 +293,7 @@ func HandleReactivateUser(w http.ResponseWriter, r *http.Request) {
 
 // HandleListUsers godoc
 // @Summary List all users
+// @Description Requires the autentico-admin audience. Admins receive full user records. Directory callers receive ID, username, email, profile fields and group names only. Directory queries support search, profile sorting, paging and group filtering. Role, verification and timestamp parameters are ignored.
 // @Tags admin-users
 // @Produce json
 // @Param sort query string false "Sort field (username, email, created_at, updated_at, role, id, given_name, family_name, middle_name, nickname, phone_number)"
@@ -297,7 +301,7 @@ func HandleReactivateUser(w http.ResponseWriter, r *http.Request) {
 // @Param search query string false "Search across username, email, id, given_name, family_name, middle_name, nickname, phone_number"
 // @Param limit query integer false "Max results per page (1–100)" default(100)
 // @Param offset query integer false "Number of results to skip" default(0)
-// @Param role query string false "Filter by role (admin, user)"
+// @Param role query string false "Filter by role (admin, directory, user). Admin only"
 // @Param is_email_verified query string false "Filter by email verification (0, 1)"
 // @Param totp_verified query string false "Filter by MFA enrollment (0, 1)"
 // @Param group query string false "Filter by group name"
@@ -306,6 +310,8 @@ func HandleReactivateUser(w http.ResponseWriter, r *http.Request) {
 // @Security AdminAuth
 // @Success 200 {object} model.ListResponse[UserResponse]
 // @Failure 500 {object} model.ApiError
+// @Failure 401 {object} model.AuthErrorResponse
+// @Failure 403 {object} model.AuthErrorResponse
 // @Router /admin/api/users [get]
 func HandleListUsers(w http.ResponseWriter, r *http.Request) {
 	params := api.ParseListParams(r)

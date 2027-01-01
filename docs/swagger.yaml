@@ -1350,6 +1350,10 @@ definitions:
         type: string
       role:
         description: optional role assignment
+        enum:
+        - user
+        - directory
+        - admin
         type: string
       username:
         type: string
@@ -1458,6 +1462,10 @@ definitions:
       profile:
         type: string
       role:
+        enum:
+        - user
+        - directory
+        - admin
         type: string
       totp_verified:
         type: boolean
@@ -2843,6 +2851,8 @@ paths:
       - admin-federation
   /admin/api/groups:
     get:
+      description: Requires the autentico-admin audience and the admin or directory
+        role.
       parameters:
       - description: Sort field (name, created_at, updated_at)
         in: query
@@ -2874,6 +2884,14 @@ paths:
           description: OK
           schema:
             $ref: '#/definitions/model.ListResponse-group_GroupResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/model.AuthErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/model.AuthErrorResponse'
       security:
       - AdminAuth: []
       summary: List all groups
@@ -2932,6 +2950,8 @@ paths:
       tags:
       - admin-groups
     get:
+      description: Requires the autentico-admin audience and the admin or directory
+        role.
       parameters:
       - description: Group ID
         in: path
@@ -2945,6 +2965,14 @@ paths:
           description: OK
           schema:
             $ref: '#/definitions/group.GroupResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/model.AuthErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/model.AuthErrorResponse'
         "404":
           description: Not Found
           schema:
@@ -3101,6 +3129,8 @@ paths:
       - admin-group-claims
   /admin/api/groups/{id}/members:
     get:
+      description: Requires the autentico-admin audience and the admin or directory
+        role.
       parameters:
       - description: Group ID
         in: path
@@ -3116,6 +3146,14 @@ paths:
             items:
               $ref: '#/definitions/group.GroupMemberResponse'
             type: array
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/model.AuthErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/model.AuthErrorResponse'
       security:
       - AdminAuth: []
       summary: List members of a group
@@ -3831,6 +3869,10 @@ paths:
       - admin-tokens
   /admin/api/users:
     get:
+      description: Requires the autentico-admin audience. Admins receive full user
+        records. Directory callers receive ID, username, email, profile fields and
+        group names only. Directory queries support search, profile sorting, paging
+        and group filtering. Role, verification and timestamp parameters are ignored.
       parameters:
       - description: Sort field (username, email, created_at, updated_at, role, id,
           given_name, family_name, middle_name, nickname, phone_number)
@@ -3857,7 +3899,7 @@ paths:
         in: query
         name: offset
         type: integer
-      - description: Filter by role (admin, user)
+      - description: Filter by role (admin, directory, user). Admin only
         in: query
         name: role
         type: string
@@ -3888,6 +3930,14 @@ paths:
           description: OK
           schema:
             $ref: '#/definitions/model.ListResponse-user_UserResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/model.AuthErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/model.AuthErrorResponse'
         "500":
           description: Internal Server Error
           schema:
@@ -3965,6 +4015,9 @@ paths:
       tags:
       - admin-users
     get:
+      description: Requires the autentico-admin audience. Admins receive full user
+        records. Directory callers receive ID, username, email, profile fields and
+        group names only.
       parameters:
       - description: User ID
         in: path
@@ -3982,6 +4035,14 @@ paths:
           description: Bad Request
           schema:
             $ref: '#/definitions/model.ApiError'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/model.AuthErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/model.AuthErrorResponse'
         "404":
           description: Not Found
           schema:
@@ -4162,6 +4223,8 @@ paths:
       - admin-users
   /admin/api/users/{id}/groups:
     get:
+      description: Requires the autentico-admin audience and the admin or directory
+        role.
       parameters:
       - description: User ID
         in: path
@@ -4177,6 +4240,14 @@ paths:
             items:
               $ref: '#/definitions/group.GroupResponse'
             type: array
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/model.AuthErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/model.AuthErrorResponse'
       security:
       - AdminAuth: []
       summary: Get groups for a user
@@ -4873,8 +4944,9 @@ paths:
       - oauth2
 securityDefinitions:
   AdminAuth:
-    description: Admin access token — requires admin role and autentico-admin audience.
-      Type "Bearer" followed by your token.
+    description: Requires the autentico-admin audience and a current admin role. Designated
+      directory reads also accept the directory role. Type "Bearer" followed by your
+      token.
     in: header
     name: Authorization
     type: apiKey

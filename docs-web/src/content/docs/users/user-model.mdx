@@ -11,7 +11,7 @@ description: The fields that make up a user record in Autentico.
 | `username` | string | Login name; must be unique; length controlled by validation settings |
 | `password` | string | bcrypt or Argon2id hash of the password; never stored in plaintext |
 | `email` | string | Optional email address; required if `validation_email_required` is `true` |
-| `role` | string | `user` or `admin` |
+| `role` | string | `user`, `directory` or `admin` |
 | `created_at` | timestamp | When the account was created |
 | `failed_login_attempts` | integer | Number of consecutive failed login attempts; resets on success |
 | `locked_until` | timestamp (nullable) | If set, the account is locked until this time |

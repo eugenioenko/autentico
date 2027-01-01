@@ -77,7 +77,7 @@ Authorization code TTL for this client, resolved from the current registration w
 
 ### `allowed_audiences`
 
-String array of additional `aud` values added to access tokens for this client. Example: `["https://api.example.com"]`. When set, extends the global `access_token_audience` setting. To grant a client access to the admin API, include `"autentico-admin"` in this array.
+String array of additional `aud` values added to access tokens for this client. Example: `["https://api.example.com"]`. When set, extends the global `access_token_audience` setting. To issue tokens for the admin API, include `"autentico-admin"` in this array. The API also checks the current user role. A `directory` user can perform [directory reads](/api-reference/endpoints/#directory-reads), while an `admin` user grants the application full admin API access. Restrict which users may sign in to the client accordingly. Client credentials alone cannot authorize directory reads.
 
 ### `allow_self_signup`
 

@@ -13,9 +13,20 @@ import (
 	"github.com/eugenioenko/autentico/pkg/utils"
 )
 
-// AdminAuthMiddleware verifies that the request has a valid JWT token
-// with an admin role. Used to protect admin-only endpoints.
+// AdminAuthMiddleware requires a live bearer token and the current admin role.
 func AdminAuthMiddleware(next http.Handler) http.Handler {
+	// Admin API access (#659): no directory handler on admin-only routes.
+	return adminAuthMiddleware(next, nil)
+}
+
+// DirectoryAuthMiddleware selects the response using the current database role.
+// Only explicitly registered directory reads may supply a directory handler.
+func DirectoryAuthMiddleware(admin, directory http.HandlerFunc) http.Handler {
+	// Admin API access (#659): share audience, session and revocation checks.
+	return adminAuthMiddleware(admin, directory)
+}
+
+func adminAuthMiddleware(admin http.Handler, directory http.HandlerFunc) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		realm := config.GetBootstrap().AppAuthIssuer
 		authHeader := r.Header.Get("Authorization")
@@ -51,7 +62,7 @@ func AdminAuthMiddleware(next http.Handler) http.Handler {
 			return
 		}
 
-		// Get user and check admin role
+		// Admin API access (#659): role changes apply even to previously issued tokens.
 		usr, err := user.UserByID(claims.UserID)
 		if err != nil {
 			slog.Warn("admin_auth: user not found", "user_id", claims.UserID, "ip", utils.GetClientIP(r))
@@ -60,8 +71,15 @@ func AdminAuthMiddleware(next http.Handler) http.Handler {
 			return
 		}
 
-		if usr.Role != "admin" {
-			slog.Warn("admin_auth: non-admin access attempt", "user_id", claims.UserID, "ip", utils.GetClientIP(r))
+		// RFC 6750 §3.1: insufficient privileges. GET routes also serve HEAD.
+		var next http.Handler
+		switch {
+		case usr.Role == "admin":
+			next = admin
+		case usr.Role == "directory" && directory != nil && (r.Method == http.MethodGet || r.Method == http.MethodHead):
+			next = directory
+		default:
+			slog.Warn("admin_auth: insufficient privileges", "user_id", claims.UserID, "ip", utils.GetClientIP(r))
 			utils.WriteErrorResponse(w, http.StatusForbidden, "forbidden", "Admin access required")
 			return
 		}
@@ -88,6 +106,7 @@ func AdminAuthMiddleware(next http.Handler) http.Handler {
 			Claims:  claims,
 			Session: sess,
 		})
+		// Admin API access (#659): dispatch only after both liveness checks.
 		next.ServeHTTP(w, r)
 	})
 }

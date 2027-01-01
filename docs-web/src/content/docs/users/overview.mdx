@@ -14,11 +14,14 @@ Users are the accounts that authenticate through Autentico. Each user has a user
 
 ## Roles
 
-Autentico supports two roles:
-
 | Role | Capabilities |
 |---|---|
 | `user` | Standard user — can authenticate, manage their own passkeys and trusted devices |
-| `admin` | Can access the admin API and admin UI |
+| `directory` | Can also read all active users’ profiles, email addresses, groups and memberships through the API |
+| `admin` | Can access the full admin API and Admin UI |
 
-Roles are assigned at user creation or updated by an admin. The role is not included in tokens by default — it is an internal Autentico concept for access control to the admin API.
+An administrator can assign a role when creating or editing a user. Access tokens carry a snapshot of the role. The API checks the current database role on every request, so changes apply immediately.
+
+Use `directory` for a trusted application that needs to find people, for example to populate an invitation dialog. The role can read the entire directory, including stored phone numbers, birthdates and postal addresses. Filtering by group only narrows the query. It does not restrict the account to that group.
+
+Directory users cannot open the Admin UI, change other accounts or read authentication state. See [directory endpoints](/api-reference/endpoints/#directory-reads) for the allowed requests and token requirements.

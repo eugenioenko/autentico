@@ -695,13 +695,19 @@ The dev server proxies API requests to the Go server on port 9999.
 | `/oauth2/register/{client_id}` | PUT    | Update a client's configuration |
 | `/oauth2/register/{client_id}` | DELETE | Permanently delete a client     |
 
-### Admin API (Admin Auth Required)
+### Admin API
+
+A live user access token must include `autentico-admin` in its audience. Administrators have full access. The [`directory` role](https://getautentico.dev/users/overview/#roles) can read all active user profiles, email addresses, groups and memberships through six GET endpoints. Assign it only to trusted accounts. All writes, custom claims, security state and the Admin UI remain admin-only.
 
 | Endpoint                  | Method              | Description                  |
 | ------------------------- | ------------------- | ---------------------------- |
 | `/admin/api/users`        | GET/POST            | List or create users         |
-| `/admin/api/users`        | PUT/DELETE          | Update or deactivate users   |
-| `/admin/api/users/unlock` | POST                | Unlock a locked user account |
+| `/admin/api/users/{id}`   | GET/PUT/DELETE      | Read, update or delete a user |
+| `/admin/api/users/{id}/groups` | GET             | List a user's groups         |
+| `/admin/api/groups`       | GET/POST            | List or create groups        |
+| `/admin/api/groups/{id}`  | GET/PUT/DELETE      | Read, update or delete a group |
+| `/admin/api/groups/{id}/members` | GET/POST     | List or add group members    |
+| `/admin/api/users/{id}/unlock` | POST                | Unlock a locked user account |
 | `/admin/api/clients`      | GET/POST/PUT/DELETE | Client management            |
 | `/admin/api/sessions`     | GET/DELETE          | Session management           |
 | `/admin/api/stats`        | GET                 | Dashboard statistics         |

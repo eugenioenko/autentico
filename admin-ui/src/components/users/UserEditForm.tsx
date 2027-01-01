@@ -3,6 +3,7 @@ import { useForm } from "react-hook-form";
 import { Button, Divider, Drawer, Input, Select, Stack, Switch, Text, toast } from "@yarcl/react";
 import { useUpdateUser } from "../../hooks/useUsers";
 import type { UserResponseExt, UserUpdateRequest } from "../../types/user";
+import { DIRECTORY_HELP, ROLE_OPTIONS } from "../../constants/roles";
 import { FormField } from "../FormField";
 import PasswordInput from "../PasswordInput";
 import { emailRule } from "../../lib/validation";
@@ -12,11 +13,6 @@ interface UserEditFormProps {
   user: UserResponseExt | null;
   onClose: () => void;
 }
-
-const ROLE_OPTIONS = [
-  { label: "User", value: "user" },
-  { label: "Admin", value: "admin" },
-];
 
 type Values = Required<UserUpdateRequest>;
 
@@ -148,7 +144,7 @@ export default function UserEditForm({ open, user, onClose }: UserEditFormProps)
             {(field) => <Input {...field} type="email" value={field.value ?? ""} />}
           </FormField>
 
-          <FormField control={control} name="role" label="Role">
+          <FormField control={control} name="role" label="Role" description={DIRECTORY_HELP}>
             {(field) => (
               <Select
                 options={ROLE_OPTIONS}

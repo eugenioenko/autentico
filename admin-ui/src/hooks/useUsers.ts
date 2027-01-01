@@ -58,7 +58,9 @@ export function useUpdateUser() {
   return useMutation({
     mutationFn: ({ id, data }: { id: string; data: UserUpdateRequest }) =>
       updateUser(id, data),
-    onSuccess: () => {
+    onSuccess: (_, { data }) => {
+      // A role edit can demote the signed-in administrator.
+      if (data.role) queryClient.invalidateQueries({ queryKey: ["admin-access"] });
       queryClient.invalidateQueries({ queryKey: USERS_KEY });
     },
   });

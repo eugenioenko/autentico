@@ -128,7 +128,7 @@ type UserCreateRequest struct {
 	Username string `json:"username"`
 	Password string `json:"password"`
 	Email    string `json:"email,omitempty"`
-	Role     string `json:"role,omitempty"` // optional role assignment
+	Role     string `json:"role,omitempty" enums:"user,directory,admin"` // optional role assignment
 }
 
 type PasskeyUserCreateRequest struct {
@@ -168,7 +168,7 @@ type UserUpdateRequest struct {
 	Username        string `json:"username,omitempty"`
 	Password        string `json:"password,omitempty"`
 	Email           string `json:"email,omitempty"`
-	Role            string `json:"role,omitempty"`
+	Role            string `json:"role,omitempty" enums:"user,directory,admin"`
 	IsEmailVerified *bool  `json:"is_email_verified,omitempty"`
 	TotpVerified    *bool  `json:"totp_verified,omitempty"`
 	// OIDC standard profile claims
@@ -240,8 +240,9 @@ func ValidateUserUpdateRequest(input UserUpdateRequest) error {
 			return fmt.Errorf("email is invalid: %w", err)
 		}
 	}
+	// Admin API access (#659): directory grants only the designated reads.
 	if input.Role != "" {
-		if err := validation.Validate(input.Role, validation.In("user", "admin")); err != nil {
+		if err := validation.Validate(input.Role, validation.In("user", "directory", "admin")); err != nil {
 			return fmt.Errorf("role is invalid: %w", err)
 		}
 	}
@@ -309,8 +310,9 @@ func ValidateUserCreateRequest(input UserCreateRequest) error {
 		}
 	}
 
+	// Admin API access (#659): directory grants only the designated reads.
 	if input.Role != "" {
-		if err := validation.Validate(input.Role, validation.In("user", "admin")); err != nil {
+		if err := validation.Validate(input.Role, validation.In("user", "directory", "admin")); err != nil {
 			return fmt.Errorf("role is invalid: %w", err)
 		}
 	}
